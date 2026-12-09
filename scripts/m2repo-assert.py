@@ -5,8 +5,10 @@
 - 期望路径由脚本自身的兜底行（精确锚点）提供，不复述测量数值，只输出 PASS/FAIL。
 - 行为断言用「裁到依赖检查之前的临时副本」真跑两个脚本的变量解析段，
   验证 M2REPO 结果，不启动任何服务；临时文件放系统 temp，不污染工作区。
-- 提交前后都可复跑：改动集合恒取「按 commit message 定位的 M2REPO 特性提交相对其父提交」，
-  尚未提交时才退回工作区 diff；后续轮次（PR #3 合并 / 复评文档登记）不混入本轮。
+- 提交前后都可复跑：改动集合恒取「特性提交相对其父提交」。特性提交不能只靠
+  `--grep -1` 取最新（后续 commit message 也会提到同一个词），必须遍历候选用
+  「改动集合同时含两个目标脚本」筛出真正那一轮；尚未提交时才退回工作区 diff。
+  后续轮次（PR #3 合并 / 复评文档登记）不混入本轮。
 - 冻结项「未改动」一律用改动集合判定，不做工作区/HEAD 字节比对：core.autocrlf=true
   时 checkout 会把 .bat 变 CRLF，字节比对会误报；命令行逐字比对走 splitlines() 归一换行。
 """
@@ -78,11 +80,17 @@ ALLOWED = {
 # C4 断言口径（只约束 D63 那一轮、不约束后续迭代）。这是配套改动，不是范围外文件。
 
 # ---------------- A 组：改动集合与变更控制 ----------------
-# 基准恒为 M2REPO 特性提交（按 commit message 定位），与当前 HEAD / 工作区无关：
+# 基准恒为 M2REPO 特性提交（候选 + 文件集合筛选定位），与当前 HEAD / 工作区无关：
 # 后续轮次（PR #3 合并、复评文档登记）的改动不混入本轮，提交前后都能复跑。
 # 尚未提交时（特性提交还不存在）退回工作区 diff，改动前版本取 HEAD。
-feature = git("log", "--all", "--format=%H", "--grep=M2REPO", "-1").splitlines()
-feature = feature[0] if feature else ""
+# 不能只取 --grep 的最新一条：后续 commit message 提到同一关键词会顶掉基准，
+# 必须遍历候选，用「改动集合同时含两个目标脚本」锁定真正那一轮。
+feature = ""
+for cand in git("log", "--all", "--format=%H", "--grep=M2REPO").splitlines():
+    cand_files = {x for x in git("show", "--pretty=format:", "--name-only", cand).splitlines() if x}
+    if BAT in cand_files and SH in cand_files:
+        feature = cand
+        break
 if feature:
     base = git("rev-parse", feature + "^")
     changed = {c for c in git("diff", "--name-only", base, feature).splitlines() if c}
