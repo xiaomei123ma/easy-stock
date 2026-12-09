@@ -29,8 +29,22 @@ if not defined MVN (
 )
 if not defined MVN set "MVN=D:\dev\apache-maven-3.9.16\bin\mvn.cmd"
 
+rem ---- Pick a repo that actually has the project's parent POM ----
+rem A repo DIRECTORY can exist but be incomplete (e.g. a stale USERPROFILE
+rem .m2). With -o (offline, deliberate for classroom demo) Maven cannot
+rem download what is missing and fails with "Non-resolvable parent POM".
+rem So auto-detect only accepts a repo containing the frozen parent POM
+rem (spring-boot-starter-parent 3.2.5, see easy-stock-server/pom.xml).
+rem External M2REPO still wins: we never override what the user set.
+set "ES_PARENT_POM=org\springframework\boot\spring-boot-starter-parent\3.2.5\spring-boot-starter-parent-3.2.5.pom"
 if not defined M2REPO (
-  if exist "%USERPROFILE%\.m2\repository" set "M2REPO=%USERPROFILE%\.m2\repository"
+  if exist "%USERPROFILE%\.m2\repository\%ES_PARENT_POM%" set "M2REPO=%USERPROFILE%\.m2\repository"
+)
+if not defined M2REPO (
+  if exist "%USERPROFILE%\.m2\repository" echo [WARN] USERPROFILE .m2 lacks the Spring Boot parent POM, skipping it.
+)
+if not defined M2REPO (
+  if exist "D:\dev\maven-repo\%ES_PARENT_POM%" set "M2REPO=D:\dev\maven-repo"
 )
 if not defined M2REPO set "M2REPO=D:\dev\maven-repo"
 
@@ -53,6 +67,12 @@ if not exist "%M2REPO%\" (
   echo         Expected an existing directory with downloaded dependencies.
   echo         Fix: set "M2REPO=C:\Users\you\.m2\repository" and start again.
   set "ES_MISSING=1"
+) else (
+  if not exist "%M2REPO%\%ES_PARENT_POM%" (
+    echo [WARN] M2REPO has no Spring Boot 3.2.5 parent POM: M2REPO="%M2REPO%"
+    echo        Offline mode (-o) cannot download it, so the build may fail.
+    echo        Fix: set M2REPO to a complete local repository, or run Maven once online.
+  )
 )
 if defined ES_MISSING (
   echo [ABORT] Dependency check failed. No service was started.

@@ -1,0 +1,246 @@
+"""M2REPO 完整性校验内部断言（B 方案）。
+
+纪律（护栏 §八 / 用户偏好）：
+- 判定件版本从 easy-stock-server/pom.xml 的 <parent> 动态提取，不写死版本号。
+- 期望路径由脚本自身的兜底行（精确锚点）提供，不复述测量数值，只输出 PASS/FAIL。
+- 行为断言用「裁到依赖检查之前的临时副本」真跑两个脚本的变量解析段，
+  验证 M2REPO 结果，不启动任何服务；临时文件放系统 temp，不污染工作区。
+- 提交前后都可复跑：改动集合 = 工作区 diff ∪ 按 commit message 定位的特性提交。
+- 观测纪律：文件与 HEAD 的一致性一律用字节比对（不做 decode/strip，避免换行符误判）。
+"""
+
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PASS = FAIL = SKIP = 0
+
+
+def check(name, ok, detail=""):
+    global PASS, FAIL, SKIP
+    if ok is None:
+        SKIP += 1
+        print("SKIP %s %s" % (name, detail))
+        return
+    if ok:
+        PASS += 1
+        print("PASS %s" % name)
+    else:
+        FAIL += 1
+        print("FAIL %s %s" % (name, detail))
+
+
+def git(*args):
+    r = subprocess.run(["git"] + list(args), cwd=str(ROOT), capture_output=True)
+    return r.stdout.decode("utf-8", "replace").strip()
+
+
+def git_raw(*args):
+    r = subprocess.run(["git"] + list(args), cwd=str(ROOT), capture_output=True)
+    return r.stdout
+
+
+def raw(rel):
+    return (ROOT / rel).read_bytes()
+
+
+def text(rel):
+    return (ROOT / rel).read_text(encoding="utf-8", errors="replace")
+
+
+# ---------------- 真值源：pom.xml 的 parent version ----------------
+pom = text("easy-stock-server/pom.xml")
+m = re.search(r"<parent>.*?<version>([^<]+)</version>.*?</parent>", pom, re.S)
+VER = m.group(1).strip() if m else ""
+check("T0 能从 pom.xml 提取 parent version", bool(VER))
+
+PROBE_POSIX = "org/springframework/boot/spring-boot-starter-parent/%s/spring-boot-starter-parent-%s.pom" % (VER, VER)
+PROBE_WIN = PROBE_POSIX.replace("/", "\\")
+
+BAT = "_start_backend.bat"
+SH = "start-demo.sh"
+bat_now, sh_now = text(BAT), text(SH)
+bat_head = git("show", "HEAD:" + BAT)
+sh_head = git("show", "HEAD:" + SH)
+
+ALLOWED = {
+    BAT, SH, "scripts/m2repo-assert.py", "scripts/d63-assert.py",
+    "docs/test-evidence-index.md", "docs/milestone-log.md", "README.md",
+}
+# 白名单例外（说明位置）：scripts/d63-assert.py 也在允许集合内，因为本轮收紧了它的
+# C4 断言口径（只约束 D63 那一轮、不约束后续迭代）。这是配套改动，不是范围外文件。
+
+# ---------------- A 组：改动集合与变更控制 ----------------
+changed = {c for c in git("diff", "--name-only").splitlines() if c}
+feature_commit = git("log", "--all", "--format=%H", "--grep=M2REPO", "-1").splitlines()
+if feature_commit:
+    changed |= {c for c in git("show", "--pretty=format:", "--name-only", feature_commit[0]).splitlines() if c}
+elif not changed:
+    changed |= {c for c in git("show", "--pretty=format:", "--name-only", "HEAD").splitlines() if c}
+
+untracked = {c for c in git("ls-files", "--others", "--exclude-standard").splitlines() if c}
+check("A1 改动集合 ⊆ 允许文件集合", changed.issubset(ALLOWED) and bool(changed),
+      "" if changed.issubset(ALLOWED) else "存在越界文件")
+check("A1b 唯一新增文件是断言脚本本身（提交后为空）",
+      untracked in (set(), {"scripts/m2repo-assert.py"}))
+check("A2 两个目标脚本都在改动集合内", BAT in changed and SH in changed)
+check("A3 启动演示.bat 与 HEAD 字节级一致（队友 PR #3 目标文件）",
+      raw("启动演示.bat") == git_raw("show", "HEAD:启动演示.bat"))
+check("A4 _start_frontend.bat 与 HEAD 字节级一致",
+      raw("_start_frontend.bat") == git_raw("show", "HEAD:_start_frontend.bat"))
+check("A5 src/** 无改动",
+      not any(c.startswith("easy-stock-web/src/") or c.startswith("easy-stock-server/src/") for c in changed))
+
+# 启动命令行逐字比对：只取真正的命令行，排除 rem / # 注释行
+KEY = ("npm run", "VITE_USE_MOCK", "--port", "spring-boot:run", " -o ")
+def key_lines(s):
+    out = []
+    for ln in s.splitlines():
+        t = ln.strip()
+        if t.startswith("rem ") or t.startswith("rem\t") or t.startswith("#"):
+            continue
+        if any(k in ln for k in KEY):
+            out.append(ln)
+    return out
+
+check("A6 所有启动命令行与 HEAD 逐字一致（A8 / 约束 4）",
+      key_lines(bat_now) == key_lines(bat_head) and key_lines(sh_now) == key_lines(sh_head))
+check("A7 两侧 -o 离线参数保留", "-o " in bat_now and "-o " in sh_now)
+check("A8 两侧 -Dmaven.repo.local 保留",
+      "-Dmaven.repo.local=" in bat_now and "-Dmaven.repo.local=" in sh_now)
+
+# ---------------- B 组：判定件与优先级口径 ----------------
+check("B1 .bat 含由 pom 版本拼出的判定件", PROBE_WIN in bat_now)
+check("B2 .sh 含由 pom 版本拼出的判定件", PROBE_POSIX in sh_now)
+check("B3 外部 M2REPO 优先级最高（bat if not defined / sh -z）",
+      "if not defined M2REPO" in bat_now and '[ -z "${M2REPO:-}" ]' in sh_now)
+# 判定件「定义行」本就在门控之前（要先 set 再用）；真正要验的是引用在门控内、
+# 且不存在任何无条件覆盖 M2REPO 的赋值行。
+bare_sets = re.findall(r'^\s*set "M2REPO=', bat_now, re.M)
+i_gate = bat_now.find("if not defined M2REPO")
+i_ref = bat_now.find('if exist "%USERPROFILE%\\.m2\\repository\\%ES_PARENT_POM%"')
+check("B4 判定件引用在外部优先门控内，且无无条件覆盖",
+      i_gate >= 0 and i_ref > i_gate and not bare_sets)
+check("B5 残缺仓库被跳过并给可读告警",
+      "skipping it" in bat_now and "跳过" in sh_now)
+check("B6 目录存在但缺父 POM 时有二次告警",
+      "[WARN] M2REPO has no Spring Boot" in bat_now and "父 POM" in sh_now)
+check("B7 .bat 全文纯 ASCII（约束 5）", all(ord(c) < 128 for c in bat_now))
+check("B8 .sh bash -n 语法通过",
+      subprocess.run(["bash", "-n", str(ROOT / SH)], capture_output=True).returncode == 0)
+check("B9 判定件版本与 pom.xml 的 parent 完全一致（未写死）",
+      VER != "" and PROBE_WIN in bat_now and PROBE_POSIX in sh_now)
+
+# 期望值用「精确锚点」提取：只认唯一的兜底行，绝不取注释里的示例路径
+m_bat = re.search(r'^\s*if not defined M2REPO set "M2REPO=([^"]+)"\s*$', bat_now, re.M)
+m_sh = re.search(r'^\s*_fallback_repo="([^"]+)"\s*$', sh_now, re.M)
+EXPECT_BAT = m_bat.group(1) if m_bat else ""
+EXPECT_SH = m_sh.group(1) if m_sh else ""
+check("B10 能从唯一兜底行提取期望路径", bool(EXPECT_BAT) and bool(EXPECT_SH))
+
+m_mvn = re.search(r'^if not defined MVN set "MVN=([^"]+)"\s*$', bat_now, re.M)
+m_jdk = re.search(r'^if not defined JAVA_HOME set "JAVA_HOME=([^"]+)"\s*$', bat_now, re.M)
+MVN_CMD = m_mvn.group(1) if m_mvn else ""
+JAVA_HOME = m_jdk.group(1) if m_jdk else ""
+
+# ---------------- C 组：本机文件系统事实（程序化，不复述数值） ----------------
+user_repo = Path(os.path.expanduser("~")) / ".m2" / "repository"
+d_repo = Path(EXPECT_BAT) if EXPECT_BAT else Path("__invalid__")
+probe_rel = Path(PROBE_POSIX)
+check("C1 用户目录 .m2 存在但缺判定件（故障复现前提）",
+      user_repo.is_dir() and not (user_repo / probe_rel).is_file())
+check("C2 兜底仓库含判定件", (d_repo / probe_rel).is_file())
+check("C3 兜底仓库含 spring-boot-maven-plugin（离线 run 前提）",
+      (d_repo / "org" / "springframework" / "boot" / "spring-boot-maven-plugin").is_dir())
+check("C4 两个候选仓库都存在（本机前提）", user_repo.is_dir() and d_repo.is_dir())
+
+# ---------------- D 组：行为断言（裁到依赖检查之前的临时副本真跑） ----------------
+def probe_bat(extra_env):
+    """跑原 .bat 的变量解析段：去掉 cd 行，裁到 Fail fast 之前，追加 echo 探针。"""
+    out = []
+    for ln in bat_now.splitlines():
+        if ln.strip().startswith('cd /d "%~dp0'):
+            continue
+        if ln.strip().startswith("rem ---- Fail fast"):
+            break
+        out.append(ln)
+    out.append("echo PROBE_M2REPO=%M2REPO%")
+    env = os.environ.copy()
+    env.pop("M2REPO", None)
+    env.update(extra_env)
+    with tempfile.TemporaryDirectory() as td:
+        p = Path(td) / "probe.bat"
+        p.write_text("\n".join(out) + "\n", encoding="ascii")
+        r = subprocess.run(["cmd", "/c", str(p)], capture_output=True, env=env)
+    s = r.stdout.decode("utf-8", "replace")
+    hit = [x.strip() for x in s.splitlines() if "PROBE_M2REPO=" in x]
+    return hit[-1].split("=", 1)[1].strip() if hit else None
+
+
+def probe_sh(extra_env):
+    """跑原 .sh 的变量解析段：裁到依赖检查之前，追加 echo 探针。"""
+    out = []
+    for ln in sh_now.splitlines():
+        if ln.strip().startswith("# ---------- 2."):
+            break
+        out.append(ln)
+    out.append('echo "PROBE_M2REPO=${M2REPO}"')
+    env = os.environ.copy()
+    env.pop("M2REPO", None)
+    env.setdefault("USERPROFILE", str(Path(os.path.expanduser("~"))))
+    env.update(extra_env)
+    bash = shutil.which("bash")
+    if not bash:
+        return None
+    with tempfile.TemporaryDirectory() as td:
+        p = Path(td) / "probe.sh"
+        p.write_text("\n".join(out) + "\n", encoding="utf-8")
+        r = subprocess.run([bash, str(p)], capture_output=True, env=env)
+    s = r.stdout.decode("utf-8", "replace")
+    hit = [x.strip() for x in s.splitlines() if "PROBE_M2REPO=" in x]
+    return hit[-1].split("=", 1)[1].strip() if hit else None
+
+
+CUSTOM = "M2REPO_OVERRIDE_SENTINEL"
+r = probe_bat({})
+check("D1 .bat 自动探测跳过残缺仓库、选中兜底仓库",
+      (r == EXPECT_BAT) if r is not None else None, "（探针无输出）")
+r = probe_bat({"M2REPO": CUSTOM})
+check("D2 .bat 外部 M2REPO 不被覆盖",
+      (r == CUSTOM) if r is not None else None, "（探针无输出）")
+r = probe_sh({})
+check("D3 .sh 自动探测跳过残缺仓库、选中兜底仓库",
+      (r == EXPECT_SH) if r is not None else None, "（探针无输出）")
+r = probe_sh({"M2REPO": CUSTOM})
+check("D4 .sh 外部 M2REPO 不被覆盖",
+      (r == CUSTOM) if r is not None else None, "（探针无输出）")
+
+# ---------------- E 组：离线 validate 对照（cmd /c 列表形式，不拼字符串） ----------------
+def validate(repo):
+    if not MVN_CMD or not Path(MVN_CMD).is_file():
+        return None
+    pom_path = str(ROOT / "easy-stock-server" / "pom.xml")
+    cmd = ["cmd", "/c", MVN_CMD, "-o", "-f", pom_path,
+           "-Dmaven.repo.local=" + str(repo), "validate"]
+    env = os.environ.copy()
+    if JAVA_HOME:
+        env["JAVA_HOME"] = JAVA_HOME
+    r = subprocess.run(cmd, capture_output=True, env=env, cwd=str(ROOT))
+    s = r.stdout.decode("utf-8", "replace")
+    return "BUILD SUCCESS" in s
+
+
+ok = validate(d_repo)
+check("E1 指向选中的兜底仓库，离线 validate 为 BUILD SUCCESS",
+      ok if ok is not None else None, "（Maven 不可用，SKIP）")
+ok = validate(user_repo)
+check("E2 指向残缺仓库，离线 validate 不为 BUILD SUCCESS（故障复现）",
+      (ok is False) if ok is not None else None, "（Maven 不可用，SKIP）")
+
+print("\nTOTAL: %d PASS / %d FAIL / %d SKIP" % (PASS, FAIL, SKIP))
+sys.exit(1 if FAIL else 0)

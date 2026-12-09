@@ -60,9 +60,13 @@ r = subprocess.run(['git', 'log', '--all', '--format=%H', '--grep=Q14 单据打�
                    cwd=str(ROOT), capture_output=True)
 d63 = r.stdout.decode('utf-8', errors='replace').strip().splitlines()
 if d63:
-    changed |= git_names(['show', '--pretty=format:', '--name-only', d63[0]])
+    d63_only = git_names(['show', '--pretty=format:', '--name-only', d63[0]])
+    changed |= d63_only
 else:
-    changed |= git_names(['show', '--pretty=format:', '--name-only', 'HEAD'])
+    d63_only = git_names(['show', '--pretty=format:', '--name-only', 'HEAD'])
+    changed |= d63_only
+# 白名单例外（说明位置）：C4 只约束「D63 那一轮」有没有碰 sh 侧，不约束后续迭代。
+# 后续迭代（如 M2REPO 完整性校验修复）合法修改 start-demo.sh 时，不应被本脚本误判。
 src_changed = {c for c in changed if c.startswith('easy-stock-web/src/')}
 allowed_src = {
     'easy-stock-web/src/styles/index.scss',
@@ -103,8 +107,8 @@ check('C2 env.development 仍为 true',
       'VITE_DEMO_ACCOUNT_ENABLED=true' in read('easy-stock-web/.env.development'))
 check('C3 登录页业务代码零改动',
       'easy-stock-web/src/views/login/index.vue' not in changed)
-check('C4 start-demo.sh 零改动（dev 侧提示本就正确）',
-      'start-demo.sh' not in changed)
+check('C4 D63 提交未改 start-demo.sh（dev 侧提示本就正确）',
+      'start-demo.sh' not in d63_only)
 bat = read('启动演示.bat')
 check('C5 .bat 第 33 行改为手工输入提示', 'enter your account manually' in bat)
 check('C6 .bat 不再含 demo-account / fill button',

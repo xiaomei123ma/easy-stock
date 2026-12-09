@@ -30,13 +30,26 @@ if [ -z "${MVN:-}" ]; then
 fi
 MVN="${MVN:-D:/dev/apache-maven-3.9.16/bin/mvn}"
 
+# ---- Pick a repo that actually has the project's parent POM ----
+# A repo DIRECTORY can exist but be incomplete (e.g. a stale ~/.m2).
+# With -o (offline, deliberate for classroom demo) Maven cannot download
+# what is missing and fails with "Non-resolvable parent POM".
+# So auto-detect only accepts a repo containing the frozen parent POM
+# (spring-boot-starter-parent 3.2.5, see easy-stock-server/pom.xml).
+# External M2REPO still wins: we never override what the user set.
+_PARENT_POM="org/springframework/boot/spring-boot-starter-parent/3.2.5/spring-boot-starter-parent-3.2.5.pom"
 if [ -z "${M2REPO:-}" ]; then
   _home="${USERPROFILE:-${HOME}}"
   _home="${_home//\\//}"
-  if [ -d "${_home}/.m2/repository" ]; then
-    M2REPO="${_home}/.m2/repository"
+  _user_repo="${_home}/.m2/repository"
+  _fallback_repo="D:/dev/maven-repo"
+  if [ -f "${_user_repo}/${_PARENT_POM}" ]; then
+    M2REPO="${_user_repo}"
   else
-    M2REPO="D:/dev/maven-repo"
+    if [ -d "${_user_repo}" ]; then
+      echo "  [提示] 用户目录的 .m2 仓库缺少 Spring Boot 父 POM，跳过（离线模式无法补下载）。"
+    fi
+    M2REPO="${_fallback_repo}"
   fi
 fi
 
@@ -65,6 +78,9 @@ if [ ! -d "$M2REPO" ]; then
   echo "         期望该目录已存在且已下载好依赖。"
   echo "         设置方式：M2REPO=/path/to/.m2/repository bash start-demo.sh"
   missing=1
+elif [ ! -f "${M2REPO}/${_PARENT_POM}" ]; then
+  echo "  [提示] M2REPO 缺少 Spring Boot 3.2.5 父 POM：M2REPO=${M2REPO}"
+  echo "         离线模式（-o）无法补下载，构建可能失败；可把 M2REPO 指向完整仓库，或先联网跑一次 Maven。"
 fi
 if [ "$missing" -ne 0 ]; then
   echo "  [退出] 依赖检查未通过，未启动任何服务。"
