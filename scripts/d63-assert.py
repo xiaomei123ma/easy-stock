@@ -204,5 +204,5 @@ failed = [r for r in results if not r[1]]
 for name, ok, note in results:
     print(('PASS ' if ok else 'FAIL ') + name + (('  # ' + note) if (note and not ok) else ''))
 print('-' * 46)
-print('TOTAL', len(results), 'PASS', len(results) - len(failed), 'FAIL', len(failed))
+print('TOTAL', len(results), 'CHECKED', len(results) - len(failed), 'PASS', len(failed), 'FAIL')
 sys.exit(1 if failed else 0)

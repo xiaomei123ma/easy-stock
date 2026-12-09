@@ -5,8 +5,10 @@
 - 期望路径由脚本自身的兜底行（精确锚点）提供，不复述测量数值，只输出 PASS/FAIL。
 - 行为断言用「裁到依赖检查之前的临时副本」真跑两个脚本的变量解析段，
   验证 M2REPO 结果，不启动任何服务；临时文件放系统 temp，不污染工作区。
-- 提交前后都可复跑：改动集合 = 工作区 diff ∪ 按 commit message 定位的特性提交。
-- 观测纪律：文件与 HEAD 的一致性一律用字节比对（不做 decode/strip，避免换行符误判）。
+- 提交前后都可复跑：改动集合恒取「按 commit message 定位的 M2REPO 特性提交相对其父提交」，
+  尚未提交时才退回工作区 diff；后续轮次（PR #3 合并 / 复评文档登记）不混入本轮。
+- 冻结项「未改动」一律用改动集合判定，不做工作区/HEAD 字节比对：core.autocrlf=true
+  时 checkout 会把 .bat 变 CRLF，字节比对会误报；命令行逐字比对走 splitlines() 归一换行。
 """
 
 import os
@@ -76,23 +78,30 @@ ALLOWED = {
 # C4 断言口径（只约束 D63 那一轮、不约束后续迭代）。这是配套改动，不是范围外文件。
 
 # ---------------- A 组：改动集合与变更控制 ----------------
-changed = {c for c in git("diff", "--name-only").splitlines() if c}
-feature_commit = git("log", "--all", "--format=%H", "--grep=M2REPO", "-1").splitlines()
-if feature_commit:
-    changed |= {c for c in git("show", "--pretty=format:", "--name-only", feature_commit[0]).splitlines() if c}
-elif not changed:
-    changed |= {c for c in git("show", "--pretty=format:", "--name-only", "HEAD").splitlines() if c}
+# 基准恒为 M2REPO 特性提交（按 commit message 定位），与当前 HEAD / 工作区无关：
+# 后续轮次（PR #3 合并、复评文档登记）的改动不混入本轮，提交前后都能复跑。
+# 尚未提交时（特性提交还不存在）退回工作区 diff，改动前版本取 HEAD。
+feature = git("log", "--all", "--format=%H", "--grep=M2REPO", "-1").splitlines()
+feature = feature[0] if feature else ""
+if feature:
+    base = git("rev-parse", feature + "^")
+    changed = {c for c in git("diff", "--name-only", base, feature).splitlines() if c}
+    bat_before = git("show", base + ":" + BAT)
+    sh_before = git("show", base + ":" + SH)
+else:
+    changed = {c for c in git("diff", "--name-only").splitlines() if c}
+    bat_before, sh_before = bat_head, sh_head
 
 untracked = {c for c in git("ls-files", "--others", "--exclude-standard").splitlines() if c}
-check("A1 改动集合 ⊆ 允许文件集合", changed.issubset(ALLOWED) and bool(changed),
+check("A1 M2REPO 本轮改动集合 ⊆ 允许文件集合", changed.issubset(ALLOWED) and bool(changed),
       "" if changed.issubset(ALLOWED) else "存在越界文件")
 check("A1b 唯一新增文件是断言脚本本身（提交后为空）",
       untracked in (set(), {"scripts/m2repo-assert.py"}))
 check("A2 两个目标脚本都在改动集合内", BAT in changed and SH in changed)
-check("A3 启动演示.bat 与 HEAD 字节级一致（队友 PR #3 目标文件）",
-      raw("启动演示.bat") == git_raw("show", "HEAD:启动演示.bat"))
-check("A4 _start_frontend.bat 与 HEAD 字节级一致",
-      raw("_start_frontend.bat") == git_raw("show", "HEAD:_start_frontend.bat"))
+check("A3 M2REPO 提交未改动 启动演示.bat（队友 PR #3 目标文件）",
+      "启动演示.bat" not in changed)
+check("A4 M2REPO 提交未改动 _start_frontend.bat",
+      "_start_frontend.bat" not in changed)
 check("A5 src/** 无改动",
       not any(c.startswith("easy-stock-web/src/") or c.startswith("easy-stock-server/src/") for c in changed))
 
@@ -108,8 +117,8 @@ def key_lines(s):
             out.append(ln)
     return out
 
-check("A6 所有启动命令行与 HEAD 逐字一致（A8 / 约束 4）",
-      key_lines(bat_now) == key_lines(bat_head) and key_lines(sh_now) == key_lines(sh_head))
+check("A6 所有启动命令行与改动前逐字一致（A8 / 约束 4）",
+      key_lines(bat_now) == key_lines(bat_before) and key_lines(sh_now) == key_lines(sh_before))
 check("A7 两侧 -o 离线参数保留", "-o " in bat_now and "-o " in sh_now)
 check("A8 两侧 -Dmaven.repo.local 保留",
       "-Dmaven.repo.local=" in bat_now and "-Dmaven.repo.local=" in sh_now)
