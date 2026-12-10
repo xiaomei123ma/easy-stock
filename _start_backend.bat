@@ -70,7 +70,7 @@ if not exist "%M2REPO%\" (
 ) else (
   if not exist "%M2REPO%\%ES_PARENT_POM%" (
     echo [WARN] M2REPO has no Spring Boot 3.2.5 parent POM: M2REPO="%M2REPO%"
-    echo        Offline mode (-o) cannot download it, so the build may fail.
+    echo        Offline mode cannot download missing artifacts, so the build may fail.
     echo        Fix: set M2REPO to a complete local repository, or run Maven once online.
   )
 )

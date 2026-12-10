@@ -178,12 +178,18 @@ check("C4 两个候选仓库都存在（本机前提）", user_repo.is_dir() and
 
 # ---------------- D 组：行为断言（裁到依赖检查之前的临时副本真跑） ----------------
 def probe_bat(extra_env):
-    """跑原 .bat 的变量解析段：去掉 cd 行，裁到 Fail fast 之前，追加 echo 探针。"""
+    """跑原 .bat 的变量解析 + 依赖检查段：去掉 cd 行，裁到 Maven 启动行之前，追加 echo 探针。
+
+    覆盖整段括号块，能抓出块内未转义 ')' 导致的 cmd 语法错误（如 `echo ... (-o) ...`）。
+    哨兵场景下 abort 会被抑制，只保留变量解析结果供断言比对。"""
     out = []
     for ln in bat_now.splitlines():
         if ln.strip().startswith('cd /d "%~dp0'):
             continue
-        if ln.strip().startswith("rem ---- Fail fast"):
+        if ln.strip() == "exit /b 1":
+            out.append("rem (probe: abort suppressed)")
+            continue
+        if ln.strip().startswith('"%MVN%"'):
             break
         out.append(ln)
     out.append("echo PROBE_M2REPO=%M2REPO%")
@@ -226,10 +232,12 @@ def probe_sh(extra_env):
 CUSTOM = "M2REPO_OVERRIDE_SENTINEL"
 r = probe_bat({})
 check("D1 .bat 自动探测跳过残缺仓库、选中兜底仓库",
-      (r == EXPECT_BAT) if r is not None else None, "（探针无输出）")
+      (r == EXPECT_BAT) if r is not None else False,
+      "" if r is not None else "（探针无输出：脚本在 Maven 启动前异常退出，疑似括号块语法错误）")
 r = probe_bat({"M2REPO": CUSTOM})
 check("D2 .bat 外部 M2REPO 不被覆盖",
-      (r == CUSTOM) if r is not None else None, "（探针无输出）")
+      (r == CUSTOM) if r is not None else False,
+      "" if r is not None else "（探针无输出：脚本在 Maven 启动前异常退出，疑似括号块语法错误）")
 r = probe_sh({})
 check("D3 .sh 自动探测跳过残缺仓库、选中兜底仓库",
       (r == EXPECT_SH) if r is not None else None, "（探针无输出）")
