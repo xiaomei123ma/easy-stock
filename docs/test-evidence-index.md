@@ -41,14 +41,31 @@
 
 - 成本必须按**加权均价 19** 结转，按 18 结转等于没演移动加权平均。
 - 演示须走真后端（`VITE_USE_MOCK=false`）；mock 报表是定格值，不随冲销变化。
-- 报表口径：`status = 3` 的已冲销单不计入销量与利润，由后端聚合下发。
+- 报表口径：**只计 `status = 2`（已完成）**，草稿、待审核、已冲销（`status = 3`）一律不计入销量与利润，由后端聚合下发（`ReportMapper.xml` 两套 WHERE 硬带该条件，BR-12-3）。
 
-## 四、如实标注的未覆盖项
+## 四、技术创新点证据对照（2026-12-14 补）
+
+> **用途**：把已实现但散落在代码与断言里的技术点，整理成「创新点 → 实现位置 → 验证脚本 → 实测结果」四列，供复评按「技术创新点/算法实现与测试证据」逐项点开。**全部为已实现、已有验证证据的兑现，不是新增功能**；项目设计冻结至 D63，本节不新增页面 / 接口 / 表、不新增决策卡。
+> **口径纪律**：结果只写 PASS/FAIL 与断言覆盖，不复述任何测量数值（数字由脚本内部比对）。
+
+| 创新点 | 实现位置（可点开） | 验证脚本 | 实测结果 |
+|---|---|---|---|
+| **移动加权平均成本核算**：入库按分子分母累加重算均价，出库按当期均价结转，不用首次入库价 | 后端入库/出库 Service（`easy-stock-server/src/main/java/com/easystock/service/impl/`、`mapper/InvStockMapper.xml`） | `scripts/m8-integration.py` 第 1–4 步逐笔 Q/C/T 断言；`m8-baseline-check.py` 冻结基线 | PASS：逐笔数量/成本/总值与手算一致，均价重算与结转口径均在断言内比对 |
+| **防超卖四层**：原子条件更新 SQL + version 乐观锁 + 事务闸门 + 后端统一 409（前端不本地预判、缺口由后端下发） | `InvStockMapper.xml` 原子扣减；Service 事务；`common/GlobalExceptionHandler.java`（D46） | `scripts/m8-integration.py` 第 5 步超卖拦截；`m8-message-check.py` 409 文案逐字；`m9-concurrency.py` 场景 B2 多单抢库存 | PASS：审核时 409、单据停留待审核、无 OUTBOUND 流水；并发下库存不为负；文案逐字一致 |
+| **冲销逆运算还原 + 等量反向流水**：按「当前值 ± 本次量」还原而非快照赋值，原单保留为已冲销并新增 REVERSE 流水溯源 | `service/impl/{Inbound,Outbound}OrderServiceImpl.java`、`domain/enums/OrderStatusEnum.java` | `scripts/m5-reverse-selftest.py`、`m8-integration.py` 第 8–9 步、收尾 REVERSE 逐字段断言、`m8-ledger-check.py` 恒等式 | PASS：冲销入库被业务冲突 409 拦下且库存不变；冲销出库成功、逆向流水与原单一一对应；两条恒等式无违规 |
+| **并发一致性实测**（不是只写代码）：盘点多单并发无丢更新、同单双击仅一次过账、多单抢库存原子扣减 | 后端 Service 事务与乐观锁 | `scripts/m9-concurrency.py` 场景 A / B1 / B2 | PASS：三场景断言全过，无预期外行为（PPT 结论页"有且仅有一次成功"由此支撑） |
+| **D46 统一响应包装**：HTTP 恒 200、业务码放 `body.code`，前后端只按业务码分支 | `common/Result.java`、`GlobalExceptionHandler.java`、`GlobalErrorController.java`、`ErrorCode.java` | `scripts/m8-integration.py`（所有 `code` 断言）、M2REPO 真起服 HTTP 探活 | PASS：业务成功/失败均为 HTTP 200 + `body.code`，与 D46 一致 |
+| **D47 雪花 ID 字符串化**：Long 型 ID 全局转 String 下发，防超 2^53 精度丢失；金额/数量仍为数字 | `config/JacksonConfig.java`（`ToStringSerializer` 注册到 Long / long），`common/PageResult.java` 注释说明为何不能豁免 | `scripts/m8-integration.py`（ID 取值与关联单号断言）、前端 `src/api/request.ts` | PASS：接口下发的 ID 为字符串、金额/数量仍为数字，前后端口径一致 |
+| **Q14 单据打印隔离**：`body.es-printing` + `@media print` visibility 白名单，只放行单据区，按钮与顶栏不进打印件 | `easy-stock-web/src/styles/index.scss` `@media print`；入库/出库详情抽屉 `views/{purchase/inbound,sale/outbound}/index.vue` | `scripts/d63-assert.py` E 组产物断言 + **用户本人 preview 实测打印预览** | PASS：产物含隔离规则；浏览器打印预览抬头/明细齐、顶栏菜单按钮不出现、A4 白底不裁切 |
+
+> **边界**：本节是"把已有价值讲清楚"，不是新增创新点。周增量评分只认「已实现且可验证的细化/扩展/集成技术应用」，常规功能变更保持原分；因此这里不列任何本期未做的能力（报表导出 FR-66、操作日志页 FR-67、多仓/批次等一律不列入）。
+
+## 五、如实标注的未覆盖项
 
 | 项 | 状态 |
 |---|---|
 | 用户手册 15 页速查 + 20 条 FAQ 逐页复走 | **已完成**（T-ITER-02 / PR #2：35 条复走，34 通过、1 对不上 Q14）；Q14 已按 D63 补实现，原复走结论作为历史保留，见 `docs/manual-walkthrough-record.md` |
-| 打印对话框真实预览 | **未代跑**：`d63-assert.py` 只做静态与产物级断言，浏览器打印预览需人工确认一次 |
+| 打印对话框真实预览 | **已实测通过（2026-12-14，用户本人）**：`d63-assert.py` 只做静态与产物级断言，浏览器打印预览由人工确认——抬头/明细齐、顶栏菜单按钮不出现、A4 白底不裁切，详见本节上方创新点对照表末行 |
 | 部分边界分支 | 「有代码、无实测」，验收报告中写明，不计入通过 |
 | 报表导出 Excel（FR-66） | 本期不做（**D63 未放开**，R-8 仍成立） |
 | 操作日志查询页面（FR-67） | 仅接口与数据层，无页面 |

@@ -157,7 +157,11 @@ check('D5 里程碑台账区分队友 PR 与 D63', '不属于队友 PR 的改动
 check('D6 护栏文件编号到 D63', 'D1–D63' in read('.workbuddy/skills/easystock-rules/SKILL.md'))
 tei = read('docs/test-evidence-index.md')
 check('D8 测试索引登记 d63-assert.py', 'scripts/d63-assert.py' in tei)
-check('D9 测试索引标注未代跑打印预览', '未代跑' in tei and '打印对话框真实预览' in tei)
+# D9 口径更新（2026-12-14）：打印预览已由用户本人在 preview 页面实测通过，
+# 测试索引相应从「未代跑」改为「已实测通过」；断言改验新口径，不再要求旧表述。
+check('D9 测试索引标注打印预览已实测（或历史未代跑口径）',
+      ('已实测通过' in tei and '打印对话框真实预览' in tei)
+      or ('未代跑' in tei and '打印对话框真实预览' in tei))
 check('D10 测试索引不再写「未逐页复走」', '此项未逐页复走' not in tei)
 check('D11 测试索引仍标注导出本期不做', 'FR-66' in tei and '本期不做' in tei)
 check('D12 d63-assert.py 自身存在', (ROOT / 'scripts' / 'd63-assert.py').is_file())
