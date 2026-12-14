@@ -112,9 +112,11 @@ def main():
         db_pass = re.search(r"\s*password:\s*(\S+)\s*$", f.read(), re.M).group(1).strip("'\"")
     api = Api(args.base_url)
     db = Db(db_pass, args.db)
+    # 三账号口令自 T-FIX 起由 demoAccounts 统一；--admin-pass 即该统一口令，
+    # 不再使用历史写死的 store/sale 口令（旧假设会让本脚本 401）。
     admin = api.login("admin", args.admin_pass)
-    store = api.login("store", "keep123")
-    sale = api.login("sale", "sale123")
+    store = api.login("store", args.admin_pass)
+    sale = api.login("sale", args.admin_pass)
     admin_id = db.one("SELECT id FROM sys_user WHERE username='admin'")[0]
     admin_name = db.one("SELECT real_name FROM sys_user WHERE id=%s" % admin_id)[0]
     store_id = db.one("SELECT id FROM sys_user WHERE username='store'")[0]

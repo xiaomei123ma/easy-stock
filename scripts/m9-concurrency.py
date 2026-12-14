@@ -154,9 +154,10 @@ def main():
     global api
     api = Api(args.base_url)
     tokens = {
+        # 三账号口令自 T-FIX 起统一；--admin-pass 即该统一口令。
         "admin": api.login("admin", args.admin_pass),
-        "store": api.login("store", "keep123"),
-        "sale": api.login("sale", "sale123"),
+        "store": api.login("store", args.admin_pass),
+        "sale": api.login("sale", args.admin_pass),
     }
 
     product_id = db.one("SELECT id FROM base_product WHERE product_code='P001'")[0]

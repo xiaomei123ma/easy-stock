@@ -46,8 +46,9 @@ req = urllib.request.Request(base + "/auth/login",
                              data=json.dumps({"username": "admin", "password": args.admin_pass}).encode(),
                              headers={"Content-Type": "application/json"})
 admin_token = json.loads(opener.open(req, timeout=10).read().decode())["data"]["token"]
+# 三账号口令自 T-FIX 起统一；--admin-pass 即该统一口令，不用历史写死值。
 req = urllib.request.Request(base + "/auth/login",
-                             data=json.dumps({"username": "store", "password": "keep123"}).encode(),
+                             data=json.dumps({"username": "store", "password": args.admin_pass}).encode(),
                              headers={"Content-Type": "application/json"})
 store_token = json.loads(opener.open(req, timeout=10).read().decode())["data"]["token"]
 
