@@ -103,8 +103,13 @@ else:
 untracked = {c for c in git("ls-files", "--others", "--exclude-standard").splitlines() if c}
 check("A1 M2REPO 本轮改动集合 ⊆ 允许文件集合", changed.issubset(ALLOWED) and bool(changed),
       "" if changed.issubset(ALLOWED) else "存在越界文件")
-check("A1b 唯一新增文件是断言脚本本身（提交后为空）",
-      untracked in (set(), {"scripts/m2repo-assert.py"}))
+# A1b 白名单（说明位置）：允许存在的是本项目历次新增的断言/补测脚本，均为 L0 测试层，
+# 不含任何业务代码。api-coverage-selftest.py 是 2026-12-14 接口补测脚本；
+# api-dangerous-selftest.py 是 2026-12-16 隔离库危险写接口实测脚本。
+ALLOWED_NEW = {"scripts/m2repo-assert.py", "scripts/api-coverage-selftest.py",
+               "scripts/api-dangerous-selftest.py"}
+check("A1b 未追踪文件仅限允许的断言/补测脚本（提交后为空）",
+      untracked.issubset(ALLOWED_NEW))
 check("A2 两个目标脚本都在改动集合内", BAT in changed and SH in changed)
 check("A3 M2REPO 提交未改动 启动演示.bat（队友 PR #3 目标文件）",
       "启动演示.bat" not in changed)

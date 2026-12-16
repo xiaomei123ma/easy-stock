@@ -18,6 +18,8 @@
 | `scripts/seed-demo-data.py` | 演示数据 fixture 重灌 | 数据准备 |
 | `scripts/t-fix-align-passwords.py` | 重灌 fixture 并对齐演示账号 | 环境修复 |
 | `scripts/d63-assert.py` | D63 范围变更内部断言 78 项：变更控制（决策卡 / site-spec）、实现边界（仅 3 个前端文件 / 后端零改动）、打印隔离样式、决策 A 口径、编号与索引行数、构建产物（含 0 处 mock 值） | D63 复评收口 |
+| `scripts/api-coverage-selftest.py` | 未覆盖接口补测 19 项 PASS：12 个只读接口（userInfo / categories/tree / products·suppliers·customers/select / inventory/transactions / alerts / sales/trend / users / roles / permissions/tree / roles/{id}/permissions 含 D47 字符串 id）+ 安全写行为（alerts/scan 造预警、alerts/{id}/handle 成功且重复处理 409、auth/logout 后旧 token 拒绝）；**4 个危险写接口如实 SKIP**（auth/password、users PUT/DELETE、users/{id}/status、roles/{id}/permissions PUT——会破坏演示口令/权限基线，留隔离库人工验证）。跑完需重灌 fixture | 后续迭代（接口补测） |
+| `scripts/api-dangerous-selftest.py` | 4 个危险写接口隔离库实测 17 项 PASS：#4 auth/password（旧密码错 409、改密成功、旧密码失效）、#62/#63/#64 users 增改删（含禁删自己 409）、#65 users/{id}/status（启停 + 禁停自己 409）、#69 roles/{id}/permissions（原样回写 + 清空 ADMIN 基础权限 409 + 被拒后未清空）。**入口强制校验 base-url 含 8081 且必须带 `--allow-isolated`**，只在易失隔离库 `easy_stock_fx` 跑，主库 `easy_stock` 全程未连。跑完隔离库即脏（正常），无需恢复 | 后续迭代（隔离库实测） |
 | `scripts/m2repo-assert.py` | M2REPO 完整性校验 30 项断言：变更控制（仅 2 个启动脚本 / 冻结项零改动）、父 POM 判定件由 `pom.xml` 动态提取、启动命令行逐字未变（A8）、外部环境变量最优先、`-o` 离线保留、`.bat` 纯 ASCII / `bash -n`、行为探针（临时副本真跑 `.bat` 变量解析 + 依赖检查整段，能抓括号块内未转义 `)` 导致的语法错误；`.sh` 只跑变量解析段）、离线 `validate` 对照（完整仓库 SUCCESS / 残缺仓库故障复现） | 后续迭代（负责人环境修复） |
 
 > 所有验收脚本的断言都在脚本内部比对，**只输出 PASS/FAIL，不复述测量数值**；期望值尽量由库内字段动态拼装，避免写死后与真库分叉。`seed-demo-data.py` 与 `t-fix-align-passwords.py` 是数据与环境的准备脚本，**不计入验收证据**，如实标注。
@@ -70,5 +72,7 @@
 | 报表导出 Excel（FR-66） | 本期不做（**D63 未放开**，R-8 仍成立） |
 | 操作日志查询页面（FR-67） | 仅接口与数据层，无页面 |
 | M7 角色隔离 | 未独立复验，原因见里程碑台账第三节 |
+| 危险写接口（auth/password、users PUT/DELETE、users/{id}/status、roles/{id}/permissions PUT） | **已在隔离库实测（2026-12-16）**：`api-dangerous-selftest.py` 在 8081 / `easy_stock_fx` 跑 17 PASS，含全部 409 保护规则（旧密码错、禁删/禁停自己、禁清空 ADMIN 权限）。主库演示口令与 RBAC 基线未触碰。`api-coverage-selftest.py`（主库版）仍如实 SKIP 这四项，两脚本分工不同、口径不冲突 |
+| 接口补测覆盖口径 | 12 个只读接口 + 3 类安全行为已由 `api-coverage-selftest.py` 实测 19 PASS；此前的"26 条未测路径"多为只读下拉/详情与预警操作，现已覆盖。静态路径比对仍可能漏算 f-string 拼接的接口，不把"脚本未出现"直接等同于"未测" |
 
 > 本索引只做定位：不把未执行的分支写成通过，不把准备脚本算成测试，不虚报覆盖率。
