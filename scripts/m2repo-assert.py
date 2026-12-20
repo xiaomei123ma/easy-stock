@@ -106,9 +106,12 @@ check("A1 M2REPO 本轮改动集合 ⊆ 允许文件集合", changed.issubset(AL
 # A1b 白名单（说明位置）：允许存在的是本项目历次新增的断言/补测脚本，均为 L0 测试层，
 # 不含任何业务代码。api-coverage-selftest.py 是 2026-12-14 接口补测脚本；
 # api-dangerous-selftest.py 是 2026-12-16 隔离库危险写接口实测脚本；
-# api-coverage-audit.py 是同日接口覆盖审计脚本（只读）。
+# api-coverage-audit.py 是同日接口覆盖审计脚本（只读）；
+# api-template-paths-selftest.py 是 2026-12-20 模板路径补测脚本；
+# api-edge-cases-selftest.py 是同日边界分支补测脚本。
 ALLOWED_NEW = {"scripts/m2repo-assert.py", "scripts/api-coverage-selftest.py",
-               "scripts/api-dangerous-selftest.py", "scripts/api-coverage-audit.py"}
+               "scripts/api-dangerous-selftest.py", "scripts/api-coverage-audit.py",
+               "scripts/api-template-paths-selftest.py", "scripts/api-edge-cases-selftest.py"}
 check("A1b 未追踪文件仅限允许的断言/补测脚本（提交后为空）",
       untracked.issubset(ALLOWED_NEW))
 check("A2 两个目标脚本都在改动集合内", BAT in changed and SH in changed)

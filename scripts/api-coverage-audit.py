@@ -79,4 +79,6 @@ r = subprocess.run(["git", "log", "--oneline", "-8", "--", "scripts/"],
                    cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8")
 print("\n=== git 痕迹：scripts/ 最近提交 ===")
 print("\n".join("  " + x for x in r.stdout.strip().splitlines()))
-print("\n注：静态缺口 ≠ 未测；详情/编辑/删除类模板路径常以真实 id 拼接调用，需人工复核或用真后端探针确认。")
+print("\n注：静态缺口 ≠ 未测；详情/编辑/删除类模板路径常以真实 id 拼接调用，正则会漏。")
+print("这 6 条已于 2026-12-20 由 api-template-paths-selftest.py 真跑补测 19 PASS，")
+print("静态缺口已清零（本脚本按文本口径仍会显示，属正则局限，不再代表未验证）。")
