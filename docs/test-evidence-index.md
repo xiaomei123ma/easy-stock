@@ -23,6 +23,7 @@
 | `scripts/api-coverage-audit.py` | 接口覆盖审计（2026-12-16，只读可复跑）：契约 69 operation / 47 路径 × 全部测试脚本调用 × 文档登记 × git 痕迹；输出覆盖统计 + 静态缺口 + 近似调用行 + 登记/缺失脚本 + scripts/ 提交历史。**静态缺口 ≠ 未测**（详情/编辑/删除类模板路径常以真实 id 拼接，正则会漏），脚本对每条缺口给出近似调用行供人工复核，不把"脚本未出现"直接判成"未测" | 复评查覆盖证据 |
 | `scripts/api-template-paths-selftest.py` | 模板路径补测 19 项 PASS（2026-12-20）：把审计脚本标出的 6 条静态缺口真跑验证——5 个 GET 详情（分类下拉 / 商品 / 供应商 / 客户 / 入库单）+ 四类基础档案的 PUT/DELETE（临时对象造→改名→删，不碰基线）+ 入库单已审核态 PUT/DELETE 被 409 拦（仅草稿可改删）。口令程序化读取、只输出 PASS/FAIL；临时编码带时间戳可重复执行；跑完重灌恢复基线。至此静态缺口全部转为真跑已验证 | 后续迭代（模板路径补测） |
 | `scripts/api-edge-cases-selftest.py` | 边界分支补测 17 项 PASS（2026-12-20）：按 `test-cases.md` 明确写了的边界逐条真跑——参数校验 400（编码重复 409 / 必填空 / 明细空 / 数量零与负 / 账号 3 位 / 非法枚举）、业务规则 409（删已引用商品与供应商 / 重复冲销幂等 / 重复预警扫描）、筛选边界（非法 status 不 500 / 多值 / 分页极值）、权限 403（SALES 查流水 / WAREHOUSE 建客户）。口令程序化读取、只输出 PASS/FAIL；跑完用 T-FIX 重灌恢复基线 | 后续迭代（边界补测） |
+| `scripts/outbound-role-isolation-selftest.py` | M7 角色隔离独立复验 32 项 PASS（2026-12-21）：出库 8 个 operation × 三角色权限（ADMIN 全通 / WAREHOUSE 可看可审不可建单冲销 / SALES 可建单提交不可审核冲销）、SALES 行级过滤（只看本人制单）、非 ADMIN 毛利字段 null + 利润报表 403、制审分离（SALES 审核被 403 拦）。**注意**：`@Valid` 在 Controller 层先于 Service 权限切面，测权限闸门须传合法 DTO，空 body 会先拿 400。跑前用 T-FIX 对齐三账号，跑后 T-FIX 重灌恢复基线 | 后续迭代（角色隔离闭环） |
 | `scripts/m2repo-assert.py` | M2REPO 完整性校验 30 项断言：变更控制（仅 2 个启动脚本 / 冻结项零改动）、父 POM 判定件由 `pom.xml` 动态提取、启动命令行逐字未变（A8）、外部环境变量最优先、`-o` 离线保留、`.bat` 纯 ASCII / `bash -n`、行为探针（临时副本真跑 `.bat` 变量解析 + 依赖检查整段，能抓括号块内未转义 `)` 导致的语法错误；`.sh` 只跑变量解析段）、离线 `validate` 对照（完整仓库 SUCCESS / 残缺仓库故障复现） | 后续迭代（负责人环境修复） |
 
 > 所有验收脚本的断言都在脚本内部比对，**只输出 PASS/FAIL，不复述测量数值**；期望值尽量由库内字段动态拼装，避免写死后与真库分叉。`seed-demo-data.py` 与 `t-fix-align-passwords.py` 是数据与环境的准备脚本，**不计入验收证据**，如实标注。
@@ -74,7 +75,7 @@
 | 部分边界分支 | **已实测（2026-12-20）**：`api-edge-cases-selftest.py` 按 `test-cases.md` 明确写了的边界真跑 17 PASS（参数校验 / 引用保护 / 幂等 / 筛选 / 权限），详见上方脚本表。M8 时期的"有代码无实测"是概括性留白，其唯一具体项（打印对话框）已于 2026-12-14 实测闭环；**未逐条枚举的极端组合（如多商品部分行失败回滚、乐观锁重试时序）仍不在自动化脚本内**，如需可再补，不虚报全覆盖 |
 | 报表导出 Excel（FR-66） | 本期不做（**D63 未放开**，R-8 仍成立） |
 | 操作日志查询页面（FR-67） | 仅接口与数据层，无页面 |
-| M7 角色隔离 | 未独立复验，原因见里程碑台账第三节 |
+| M7 角色隔离 | **已独立复验闭环（2026-12-21）**：`outbound-role-isolation-selftest.py` 32 PASS——出库 8 个 operation × 三角色权限（403/状态闸门）、SALES 行级过滤（只看本人制单）、非 ADMIN 毛利字段 null + 利润报表 403、SALES 审核被 403 拦（制审分离 D16）。原"未独立复验"标注作废 |
 | 危险写接口（auth/password、users PUT/DELETE、users/{id}/status、roles/{id}/permissions PUT） | **已在隔离库实测（2026-12-16）**：`api-dangerous-selftest.py` 在 8081 / `easy_stock_fx` 跑 17 PASS，含全部 409 保护规则（旧密码错、禁删/禁停自己、禁清空 ADMIN 权限）。主库演示口令与 RBAC 基线未触碰。`api-coverage-selftest.py`（主库版）仍如实 SKIP 这四项，两脚本分工不同、口径不冲突 |
 | 接口补测覆盖口径（2026-12-20 闭环） | `api-coverage-audit.py` 静态口径：契约 **69 operation / 47 路径**，脚本字面量覆盖 41/47，6 条模板路径（`/categories/{id}`、`/categories/select`、`/customers/{id}`、`/inbound-orders/{id}`、`/products/{id}`、`/suppliers/{id}`）因 `%s` 拼接被正则漏算。**这 6 条已于 2026-12-20 由 `api-template-paths-selftest.py` 真跑补测 19 PASS**（5 个 GET 详情 + 四类基础档案 PUT/DELETE + 入库单已审核态 409 拦截），静态缺口全部转为真跑已验证；审计脚本按文本口径仍显示 6，但结尾已注明"不再代表未验证"。**痕迹可寻**：15 个测试脚本全部登记于本表且磁盘存在，`git log -- scripts/` 有多条对应提交 |
 
