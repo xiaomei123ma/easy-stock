@@ -116,6 +116,7 @@ ALLOWED_NEW = {"scripts/m2repo-assert.py", "scripts/api-coverage-selftest.py",
                "scripts/api-template-paths-selftest.py", "scripts/api-edge-cases-selftest.py",
                "scripts/outbound-role-isolation-selftest.py",
                "scripts/d64-assert.py", "scripts/d64-selftest.py",
+               "scripts/api-full-coverage-selftest.py",
                "easy-stock-server/src/main/java/com/easystock/controller/LogController.java",
                "easy-stock-server/src/main/java/com/easystock/controller/ReportExportController.java",
                "easy-stock-server/src/main/java/com/easystock/domain/dto/ExportReportDTO.java",
@@ -126,7 +127,7 @@ ALLOWED_NEW = {"scripts/m2repo-assert.py", "scripts/api-coverage-selftest.py",
                "easy-stock-server/src/main/java/com/easystock/service/impl/ReportExportServiceImpl.java",
                "easy-stock-web/src/api/log.ts",
                "easy-stock-web/src/views/system/log/index.vue"}
-check("A1b 未追踪文件仅限允许的断言/补测脚本与 D64 新增文件（提交后为空）",
+check("A1b 未追踪文件仅限允许的断言/补测脚本、D64 新增文件与全接口补测脚本（提交后为空）",
       untracked.issubset(ALLOWED_NEW))
 check("A2 两个目标脚本都在改动集合内", BAT in changed and SH in changed)
 check("A3 M2REPO 提交未改动 启动演示.bat（队友 PR #3 目标文件）",
