@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""接口测试覆盖审计（可复跑）：契约 47 路径 / 69 operation × 测试脚本调用 × 文档登记 × git 痕迹。
+"""接口测试覆盖审计（可复跑）：契约 49 路径 / 71 operation（D64 后）× 测试脚本调用 × 文档登记 × git 痕迹。
 
 用途：回答「接口都测完了吗、项目里有痕迹可寻吗」。只读，不改任何文件。
 纪律：静态路径提取会漏算 f-string / 变量拼接 / query string，本脚本对每条缺口
@@ -82,3 +82,4 @@ print("\n".join("  " + x for x in r.stdout.strip().splitlines()))
 print("\n注：静态缺口 ≠ 未测；详情/编辑/删除类模板路径常以真实 id 拼接调用，正则会漏。")
 print("这 6 条已于 2026-12-20 由 api-template-paths-selftest.py 真跑补测 19 PASS，")
 print("静态缺口已清零（本脚本按文本口径仍会显示，属正则局限，不再代表未验证）。")
+print("D64 新增的 /reports/export 与 /logs 由 scripts/d64-assert.py 与 scripts/d64-selftest.py 验证。")

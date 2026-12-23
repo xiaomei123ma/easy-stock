@@ -9,7 +9,7 @@
   - 【BR-70-4】`summary.salesAmount` / `grossProfit` 为 null 时**整卡不渲染**，不用 0 / 破折号占位。
   - 【D26】切换趋势指标（金额/数量）只刷新 #58 图表，KPI 数字不动——两条独立取数链路。
   - 【D20】`groupBy` 是排名维度，`type` 是趋势指标；本页没有也不需要 trendGroupBy。
-  - 删除导出按钮（C3 / R-8）；筛选区只有搜索/重置。
+  - 【D64 / FR-66】筛选区新增「导出 Excel」按钮（#70），挂 es-no-print 不进打印；原 R-8 反向检查点已由 D64 变更注记覆盖。
 -->
 <template>
   <div class="rp-page">
@@ -54,6 +54,7 @@
         <div class="rp-filter__actions">
           <el-button type="primary" :loading="loading" @click="reloadAll">搜索</el-button>
           <el-button @click="resetFilters">重置</el-button>
+          <el-button class="es-no-print" :loading="exporting" @click="onExport">导出 Excel</el-button>
         </div>
       </div>
     </section>
@@ -150,7 +151,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import KpiCards from '@/components/KpiCards.vue'
 import type { KpiCard } from '@/components/kpi'
 import EChart from '@/components/EChart.vue'
-import { fetchSalesSummary, fetchSalesTrend, getSalesKpi } from '@/api/report'
+import { exportReport, fetchSalesSummary, fetchSalesTrend, getSalesKpi } from '@/api/report'
 import type {
   SalesSummaryExtendVO,
   SalesSummaryRowVO,
@@ -259,6 +260,37 @@ function resetFilters(): void {
   trendType.value = isWarehouse.value ? 'QUANTITY' : 'AMOUNT'
   page.pageNum = 1
   void reloadAll()
+}
+
+/** #70 导出 Excel（D64 / FR-66）：文件名取后端 Content-Disposition，错误由 request.ts 按 D46 弹出 */
+const exporting = ref(false)
+async function onExport(): Promise<void> {
+  if (!range.value[0] || !range.value[1]) {
+    ElMessage.warning('请先选择完整的日期区间')
+    return
+  }
+  exporting.value = true
+  try {
+    const blob = await exportReport({
+      reportType: 'SALES',
+      startDate: range.value[0],
+      endDate: range.value[1],
+      groupBy: groupBy.value,
+    })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = (blob as Blob & { esFilename?: string }).esFilename
+      || `销量报表_${range.value[0]}_${range.value[1]}.xlsx`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+  } catch {
+    // 不把错误 JSON 当 .xlsx 下载；提示已由 request.ts 统一弹出
+  } finally {
+    exporting.value = false
+  }
 }
 function onSizeChange(size: number): void {
   page.pageSize = size

@@ -43,9 +43,9 @@ INSERT INTO sys_permission (id, parent_id, perm_name, perm_code, perm_type, path
 
 -- ---------------------------------------------------------------------
 -- 3. 菜单（perm_type=2）：16 个页面入口中「有导航入口」的全部叶子
---    注意：不含「操作日志」——D5 / R-9 要求导航不得出现该入口。
---    **D44 补充**：连 `log:view` 按钮权限码也不再插入——`/api/logs` 接口已删除，
---    保留权限码会在角色权限页留下一个「勾了也没用」的幽灵权限。审计留痕查 `sys_operation_log` 表即可。
+--    【历史口径】原不含「操作日志」——D5 / R-9 要求导航不得出现该入口；D44 亦曾删除 log:view。
+--    【D64 覆盖（2026-12-23）】已恢复菜单型权限 (72, 6, '操作日志', 'log:view', 2, '/system/log', 'Tickets', 62)，
+--    仅 ADMIN 自动持有；原 R-9 反向检查点由 D64 变更注记覆盖，历史注释保留不倒推改写。
 -- ---------------------------------------------------------------------
 INSERT INTO sys_permission (id, parent_id, perm_name, perm_code, perm_type, path, icon, sort) VALUES
   (10,  0, '工作台',     'dashboard:view',  2, '/dashboard',             'Odometer',      1),
@@ -62,6 +62,7 @@ INSERT INTO sys_permission (id, parent_id, perm_name, perm_code, perm_type, path
   (61,  5, '销量报表',   'report:sales',    2, '/report/sales',          'Histogram',    51),
   (62,  5, '利润报表',   'report:profit',   2, '/report/profit',         'TrendCharts',  52),
   (71,  6, '用户管理',   'user:list',       2, '/system/user',           'UserFilled',   61);
+  (72,  6, '操作日志',   'log:view',        2, '/system/log',            'Tickets',      62);
 
 -- ---------------------------------------------------------------------
 -- 4. 按钮（perm_type=3）：后端 @RequirePermission 与前端 v-permission 共用
@@ -92,7 +93,7 @@ INSERT INTO sys_permission (id, parent_id, perm_name, perm_code, perm_type, path
 -- 5. 角色 × 权限（严格照 site-spec §2.2 权限矩阵，答辩可逐行对照）
 -- ---------------------------------------------------------------------
 
--- ADMIN：全部（`log:view` 已随 D44 删除，不插；操作日志无菜单也无权限码）
+-- ADMIN：全部（含 D64 恢复的 log:view 菜单型权限，由下面 SELECT 自动授予）
 INSERT INTO sys_role_permission (role_id, permission_id)
 SELECT 1, id FROM sys_permission;
 
@@ -149,8 +150,7 @@ SELECT r.role_code, COUNT(rp.permission_id) AS perm_count
 FROM sys_role r LEFT JOIN sys_role_permission rp ON rp.role_id = r.id
 GROUP BY r.role_code ORDER BY r.id;
 
--- 反向验收 R-9：本查询必须返回 0 行（导航不得有操作日志入口）
+-- 正向验收（D64 覆盖原 R-9）：本查询必须返回 1 行，且 perm_type = 2（菜单型，导航出现「操作日志」）
 SELECT id, perm_name, perm_code, perm_type FROM sys_permission
 WHERE perm_code = 'log:view';
--- ⚠ 原写法带 `perm_type = 2` 限定，只能查到菜单型；log:view 是按钮型(3)，
---    导致这条验收「0 行」是**假通过**——它没有真正证明权限码已清除。已改为不限类型。
+-- 历史注记：原 R-9 要求 0 行；D64 已恢复该权限码与菜单入口，验收口径由「不得出现」翻为「必须出现且仅 ADMIN 可见」。

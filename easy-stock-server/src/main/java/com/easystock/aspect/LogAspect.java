@@ -25,9 +25,9 @@ import java.util.regex.Pattern;
  * 操作日志切面 —— 环绕 {@link Log} 标注的方法，把「谁在何时动了什么」写进
  * {@code sys_operation_log} 表。
  *
- * <p><b>决策 D44（本项目冻结口径）</b>：
- * 本切面只负责<b>写</b>。对外<b>不提供</b> {@code /api/logs} 查询接口，也不建 {@code LogController}，
- * 接口总数守住 69。想看日志直接查表即可。
+ * <p><b>决策 D44 → D64 覆盖</b>：
+ * 本切面只负责<b>写</b>，这一职责不变；D64 已授权恢复对外查询接口 {@code #71 GET /api/logs}
+ * 与 {@code LogController}（接口总数守 71），原「不提供查询接口」口径由 D64 覆盖。
  *
  * <p><b>执行顺序（{@code @Order(2)}）</b>：必须<b>包在 {@code PermissionAspect}（{@code @Order(1)}）里面</b>，
  * 即先鉴权、后记日志。这样 401 / 403 请求不会被无差别记录，

@@ -34,14 +34,14 @@ check('A2 D63 说明覆盖 site-spec P2 口径', 'site-spec.md' in dec and '明�
 check('A3 D63 声明未放开导出', '不做的' in dec and 'Excel 导出' in dec)
 check('A4 D63 声明不动 D28', '不动 D28' in dec)
 check('A5 D63 声明必须重新构建', 'npm run build' in dec)
-check('A6 决策卡编号上限为 D63', max(int(x) for x in re.findall(r'\bD(\d+)\b', dec)) == 63)
+check('A6 决策卡编号上限为 D64（D64 覆盖 D63 口径）', max(int(x) for x in re.findall(r'\bD(\d+)\b', dec)) == 64)
 
 site = read('docs/site-spec.md')
 check('A7 site-spec 层 3 已移出单据打印',
       re.search(r'层 3 · 上线后迭代（P2）[^\n]*\n', site) is not None
       and '单据打印' not in re.search(r'层 3 · 上线后迭代（P2）[^\n]*', site).group(0))
 check('A8 site-spec 有 D63 变更注记', 'D63 变更' in site and 'D63' in site)
-check('A9 site-spec 注记仍禁止 Excel 导出', 'FR-66' in site and 'R-8' in site)
+check('A9 site-spec 含 FR-66/R-8 且附 D64 覆盖注记', 'FR-66' in site and 'R-8' in site and 'D64 变更注记' in site)
 
 # ---------- 二、实现：只碰约定的 3 个前端文件 ----------
 # 断言要在「提交前」「提交后」「HEAD 之后又有小提交」三种状态下都能复跑：
@@ -55,16 +55,15 @@ def git_names(args):
     return {ln.strip() for ln in r.stdout.decode('utf-8', errors='replace').splitlines() if ln.strip()}
 
 
-changed = git_names(['diff', '--name-only'])
+# D64 之后工作区会合法包含 D64 的后端 / 前端 / 文档改动，故 B 组只按
+# 「D63 特性提交」的文件清单比对，与后续迭代解耦；D64 由 d64-assert.py 独立断言。
 r = subprocess.run(['git', 'log', '--all', '--format=%H', '--grep=Q14 单据打印补实现', '-1'],
                    cwd=str(ROOT), capture_output=True)
 d63 = r.stdout.decode('utf-8', errors='replace').strip().splitlines()
 if d63:
-    d63_only = git_names(['show', '--pretty=format:', '--name-only', d63[0]])
-    changed |= d63_only
+    changed = git_names(['show', '--pretty=format:', '--name-only', d63[0]])
 else:
-    d63_only = git_names(['show', '--pretty=format:', '--name-only', 'HEAD'])
-    changed |= d63_only
+    changed = set()
 # 白名单例外（说明位置）：C4 只约束「D63 那一轮」有没有碰 sh 侧，不约束后续迭代。
 # 后续迭代（如 M2REPO 完整性校验修复）合法修改 start-demo.sh 时，不应被本脚本误判。
 src_changed = {c for c in changed if c.startswith('easy-stock-web/src/')}
@@ -73,10 +72,10 @@ allowed_src = {
     'easy-stock-web/src/views/purchase/inbound/index.vue',
     'easy-stock-web/src/views/sale/outbound/index.vue',
 }
-check('B1 src 改动集合恰好 3 个文件', src_changed == allowed_src,
+check('B1 D63 提交 src 改动集合恰好 3 个文件', src_changed == allowed_src,
       '' if src_changed == allowed_src else str(sorted(src_changed)))
-check('B2 后端零改动', not any(c.startswith('easy-stock-server/') for c in changed))
-check('B3 无新增/删除 src 文件', all((ROOT / c).is_file() for c in src_changed))
+check('B2 D63 提交后端零改动', not any(c.startswith('easy-stock-server/') for c in changed))
+check('B3 D63 提交无新增/删除 src 文件', all((ROOT / c).is_file() for c in src_changed))
 
 scss = read('easy-stock-web/src/styles/index.scss')
 check('B4 全局有 @media print', '@media print' in scss)
@@ -108,7 +107,7 @@ check('C2 env.development 仍为 true',
 check('C3 登录页业务代码零改动',
       'easy-stock-web/src/views/login/index.vue' not in changed)
 check('C4 D63 提交未改 start-demo.sh（dev 侧提示本就正确）',
-      'start-demo.sh' not in d63_only)
+      'start-demo.sh' not in changed)
 bat = read('启动演示.bat')
 check('C5 .bat 第 33 行改为手工输入提示', 'enter your account manually' in bat)
 check('C6 .bat 不再含 demo-account / fill button',
@@ -141,7 +140,7 @@ check('C18 复走记录如实标注未跑打印预览', '未代跑真实打印�
 resp = read('docs/review-response.md')
 check('C19 复评说明已裁定段', '已裁定并处理' in resp and 'D63' in resp)
 check('C20 复评说明不再写「待裁定」', '待负责人裁定' not in resp)
-check('C21 复评说明保留导出未做', 'FR-66' in resp and '报表导出按钮未做' in resp)
+check('C21 复评说明已登记 D64 导出补实现', 'D64' in resp and 'FR-66 报表导出 Excel' in resp)
 
 plan = read('docs/content-plan.md')
 check('C22 演示脚本补 preview 边界注记', '演示启动方式边界（D63' in plan)
@@ -149,12 +148,12 @@ check('C23 演示脚本不打开开关', '不要为了省这几秒去改环境�
 check('C24 13 步脚本正文仍含一键填充（冻结内容不改）', '用一键填充切' in plan)
 
 # ---------- 四、口径 / 编号 / 索引 ----------
-check('D1 README 决策卡编号到 D63', 'D1–D63' in read('README.md'))
+check('D1 README 决策卡编号到 D64', 'D1–D64' in read('README.md'))
 check('D2 README 进度清单勾选 Q14', '- [x] **Q14' in read('README.md'))
 check('D3 README 不再有待负责人裁定', '待负责人裁定' not in read('README.md'))
-check('D4 里程碑台账编号到 D63', 'D1–D63' in read('docs/milestone-log.md'))
+check('D4 里程碑台账编号到 D64', 'D1–D64' in read('docs/milestone-log.md'))
 check('D5 里程碑台账区分队友 PR 与 D63', '不属于队友 PR 的改动范围' in read('docs/milestone-log.md'))
-check('D6 护栏文件编号到 D63', 'D1–D63' in read('.workbuddy/skills/easystock-rules/SKILL.md'))
+check('D6 护栏文件编号到 D64', 'D1–D64' in read('.workbuddy/skills/easystock-rules/SKILL.md'))
 tei = read('docs/test-evidence-index.md')
 check('D8 测试索引登记 d63-assert.py', 'scripts/d63-assert.py' in tei)
 # D9 口径更新（2026-12-14）：打印预览已由用户本人在 preview 页面实测通过，
@@ -163,7 +162,7 @@ check('D9 测试索引标注打印预览已实测（或历史未代跑口径）'
       ('已实测通过' in tei and '打印对话框真实预览' in tei)
       or ('未代跑' in tei and '打印对话框真实预览' in tei))
 check('D10 测试索引不再写「未逐页复走」', '此项未逐页复走' not in tei)
-check('D11 测试索引仍标注导出本期不做', 'FR-66' in tei and '本期不做' in tei)
+check('D11 测试索引已登记 D64 导出与日志补实现', 'FR-66' in tei and 'D64 已补实现' in tei and 'FR-67' in tei)
 check('D12 d63-assert.py 自身存在', (ROOT / 'scripts' / 'd63-assert.py').is_file())
 
 # 索引行数：所有「单文件」行按磁盘实际行数；聚合统计与 PPT 行为白名单例外
@@ -208,5 +207,5 @@ failed = [r for r in results if not r[1]]
 for name, ok, note in results:
     print(('PASS ' if ok else 'FAIL ') + name + (('  # ' + note) if (note and not ok) else ''))
 print('-' * 46)
-print('TOTAL', len(results), 'CHECKED', len(results) - len(failed), 'PASS', len(failed), 'FAIL')
+print('TOTAL', len(results), 'CHECKED', len(results), 'PASS', len(results) - len(failed), 'FAIL', len(failed))
 sys.exit(1 if failed else 0)

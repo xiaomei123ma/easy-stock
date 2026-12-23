@@ -9,6 +9,9 @@ openapi: 3.1.0
 # D44：已删除 site-spec 原 §5.16 审计留痕查询模块（原编号 #70），接口总数 70 → 69。
 #      本文件因此不再包含该模块的路径、标签与权限码；其数据表本身保留，仅删除对外查询接口。
 #      注：sys_operation_log 表本身保留，仅删除对外查询接口。
+# D64（2026-12-23）：上述 D44 删除口径已由决策卡 D64 覆盖——恢复操作日志查询接口 #71 GET /logs
+#      与 log:view 权限码，并新增 #70 POST /reports/export（FR-66），接口总数 69 → 71。
+#      表数量仍为 14，sys_operation_log 表结构不变；本文件历史注释保留，不倒推改写。
 #
 # ⚠ YAML 书写纪律：未加引号的标量里若出现「空格 + #」，其后内容会被当作注释静默丢弃。
 #   凡 description / summary 里带接口编号（如 #53、#20）的，一律用单引号包裹整段。
@@ -20,7 +23,7 @@ openapi: 3.1.0
 info:
   title: 存易通 EasyStock 接口文档
   version: 1.0.0
-  summary: 小微企业进销存管理系统 · 前后端并行开发的唯一机器可读契约（69 个接口）
+  summary: 小微企业进销存管理系统 · 前后端并行开发的唯一机器可读契约（71 个接口，D64 后）
   description: |
     ## 唯一事实来源
     本文件的唯一事实来源是 `docs/site-spec.md` §5「接口契约表」（含 §5.1 通用约定、§5.2 权限码清单）
@@ -2576,6 +2579,114 @@ paths:
             $ref: '#/components/responses/Conflict409'
           '500':
             $ref: '#/components/responses/InternalError500'
+
+    # 5.14 报表导出（D64 新增 #70）
+    /reports/export:
+      post:
+        tags: [报表]
+        summary: '#70 报表导出 Excel（D64 / FR-66）'
+        operationId: exportReport
+        description: |
+          D64 补实现。按当前筛选条件导出 .xlsx，列名与可见列一致（含角色隔离列，
+          WAREHOUSE 金额列不写出）。单次上限 100000 行，超出按 D46 返回 HTTP 200 +
+          body.code=409「导出数据量过大，请缩小查询区间」（BR-66-2）。
+          权限按 reportType 二选一：SALES 需 report:sales，PROFIT 需 report:profit（仅 ADMIN）。
+          成功时直接写二进制流，不走 Result 包装；失败时仍走全局 Result 包装（D46）。
+        requestBody:
+          required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reportType, startDate, endDate]
+                properties:
+                  reportType:
+                    type: string
+                    enum: [SALES, PROFIT]
+                  startDate:
+                    type: string
+                    format: date
+                  endDate:
+                    type: string
+                    format: date
+                  groupBy:
+                    type: string
+                    enum: [PRODUCT, CATEGORY, CUSTOMER, MONTH]
+        responses:
+          '200':
+            description: 成功返回 .xlsx 二进制流；失败返回 Result（body.code=400/403/409）
+            content:
+              application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+                schema:
+                  type: string
+                  format: binary
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/Result'
+          '401':
+            $ref: '#/components/responses/Unauthorized401'
+
+    # 5.16 操作日志（D64 恢复原 #70 位置，编号 #71）
+    /logs:
+      get:
+        tags: [系统管理]
+        summary: '#71 操作日志分页查询（D64 / FR-67，仅 ADMIN）'
+        operationId: getLogs
+        description: |
+          D64 恢复（原 D44 删除）。读 sys_operation_log 已有数据，按 create_time 倒序；
+          筛选 username / module / success / startDate / endDate，分页 pageNum / pageSize。
+          页面只读，无处置 / 删除 / 重放 / 导出类操作。
+          **需要权限**：`log:view`（仅 ADMIN，非 ADMIN 返回 403）。
+        parameters:
+          - $ref: '#/components/parameters/PageNum'
+          - $ref: '#/components/parameters/PageSize'
+          - name: username
+            in: query
+            required: false
+            schema:
+              type: string
+          - name: module
+            in: query
+            required: false
+            schema:
+              type: string
+          - name: success
+            in: query
+            required: false
+            schema:
+              type: integer
+              enum: [0, 1]
+          - $ref: '#/components/parameters/StartDate'
+          - $ref: '#/components/parameters/EndDate'
+        responses:
+          '200':
+            description: 成功，data 为 PageResult<LogVO>
+            content:
+              application/json:
+                schema:
+                  allOf:
+                    - $ref: '#/components/schemas/Result'
+                    - type: object
+                      properties:
+                        data:
+                          type: object
+                          properties:
+                            records:
+                              type: array
+                              items:
+                                $ref: '#/components/schemas/LogVO'
+                            total:
+                              type: integer
+                            pageNum:
+                              type: integer
+                            pageSize:
+                              type: integer
+                            pages:
+                              type: integer
+          '401':
+            $ref: '#/components/responses/Unauthorized401'
+          '403':
+            $ref: '#/components/responses/Forbidden403'
 
 components:
 
@@ -5550,5 +5661,44 @@ components:
               $ref: '#/components/schemas/RolePermissionIdsVO'
           required:
             - data
+
+    LogVO:
+      type: object
+      description: 操作日志行（D64 / FR-67 第 970 行；id 按 D47 转 String 下发）
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+          nullable: true
+        realName:
+          type: string
+          nullable: true
+        module:
+          type: string
+          nullable: true
+        operation:
+          type: string
+          nullable: true
+        requestMethod:
+          type: string
+          nullable: true
+        requestUrl:
+          type: string
+          nullable: true
+        ip:
+          type: string
+          nullable: true
+        costMs:
+          type: integer
+          nullable: true
+        success:
+          type: integer
+        errorMsg:
+          type: string
+          nullable: true
+        createTime:
+          type: string
+          format: date-time
 
     # （schemas 结束）

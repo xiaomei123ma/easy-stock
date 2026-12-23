@@ -266,6 +266,19 @@ const routes: RouteRecordRaw[] = [
           keepAlive: true,
         },
       },
+      /* P18 操作日志（D64 新增第 16 页，仅 ADMIN，只读） */
+      {
+        path: 'system/log',
+        name: 'SystemLog',
+        component: () => import('@/views/system/log/index.vue'),
+        meta: {
+          title: '操作日志',
+          icon: 'Tickets',
+          perm: 'log:view',
+          roles: ['ADMIN'],
+          keepAlive: false,
+        },
+      },
     ],
   },
 

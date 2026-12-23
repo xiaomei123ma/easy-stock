@@ -75,7 +75,23 @@ async function goLogin(): Promise<void> {
 }
 
 service.interceptors.response.use(
-  (response: AxiosResponse<Result<unknown>>) => {
+  async (response: AxiosResponse<Result<unknown>>) => {
+    // 【D64 / #70 导出】responseType=blob 时：成功直接返回 Blob；
+    // 失败时后端仍按 D46 回 HTTP 200 + JSON Result（被 axios 收成 Blob），
+    // 先解析 JSON 再走同一套 code 分支，不另起第二套错误判断。
+    if (response.config.responseType === 'blob' && response.data instanceof Blob) {
+      if (response.data.type.indexOf('application/json') >= 0) {
+        response.data = JSON.parse(await response.data.text()) as never
+      } else {
+        const blob = response.data
+        const cd = response.headers?.['content-disposition'] as string | undefined
+        const m = cd && /filename\*=UTF-8''([^;]+)/i.exec(cd)
+        if (m) {
+          Object.defineProperty(blob, 'esFilename', { value: decodeURIComponent(m[1]) })
+        }
+        return blob as never
+      }
+    }
     const body = response.data
     const code = body?.code
 

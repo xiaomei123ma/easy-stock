@@ -1,7 +1,7 @@
 # 小微企业进销存管理系统 · 站点规格卡（site-spec.md）
 
 > 交付对象：前端开发（Vue3）、后端开发（Spring Boot）、UI/交互实现、答辩准备
-> 文档版本：v1.4（v1.0 基础上按 **D20** 扩展 §5.1 多值筛选约定与 §5.14 报表接口、**D21** 单价校验 `>=0` + 文案约束、**D22** VO 新增 `statusLabel`、**D23** `unit_cost` 精度统一 `decimal(12,4)` + 防误伤边界、**BR-70-3** `#57` 毛利字段角色约束；**接口条目数按 D44 由 70 → 69**；2026-12-16 订正本行当前态口径，§5 与 decisions-g1.md D44 均为 69，D6/D20/D26/D31 中的「70」是各裁决当时口径、按 D44 归档不回改） ｜ 作者：requirement-architect（文构间）｜ 状态：**已冻结，作为前后端并行开发的唯一事实来源**
+> 文档版本：v1.4（v1.0 基础上按 **D20** 扩展 §5.1 多值筛选约定与 §5.14 报表接口、**D21** 单价校验 `>=0` + 文案约束、**D22** VO 新增 `statusLabel`、**D23** `unit_cost` 精度统一 `decimal(12,4)` + 防误伤边界、**BR-70-3** `#57` 毛利字段角色约束；**接口条目数按 D44 由 70 → 69**；2026-12-16 订正本行当前态口径，§5 与 decisions-g1.md D44 均为 69，D6/D20/D26/D31 中的「70」是各裁决当时口径、按 D44 归档不回改；**D64 范围变更（2026-12-23）**：页面 15→16、接口 69→71、路径 47→49、决策卡上限 D1–D64，D44/D48/D63 对应表述由 D64 覆盖，历史口径归档不回改） ｜ 作者：requirement-architect（文构间）｜ 状态：**已冻结，作为前后端并行开发的唯一事实来源**
 > 技术栈约束：Vue 3 + Spring Boot + MySQL，前后端分离，RESTful JSON
 > 菜单命名与文案规范以 `docs/content-plan.md` 为准；本文档负责**模块划分、路由、数据模型、接口契约**四件事，两者不一致时以本文档为准（涉及文案时以 content-plan.md 为准）。
 > 演示数据全部由用户在页面手工 CRUD 录入，**不提供任何种子数据 / 初始化脚本 INSERT**。
@@ -438,7 +438,7 @@ sys_user       ──1:N──▶  sys_operation_log                    用户�
 
 ---
 
-## 五、接口契约表（唯一事实来源，共 69 个接口）
+## 五、接口契约表（唯一事实来源，共 71 个接口；D64 后 49 条路径）
 
 > **冻结声明**：本节字段名、类型、必填、错误码一旦双方开发开始，任何修改必须同时更新本文档并通过消息同步给对方。禁止出现「字段开发时再定」。
 
@@ -489,7 +489,7 @@ stocktake:list  stocktake:edit  stocktake:audit
 inventory:view  transaction:view
 alert:view  alert:handle  alert:scan
 report:sales  report:profit
-user:list  user:edit  role:edit
+user:list  user:edit  role:edit  log:view
 dashboard:view
 ```
 
@@ -636,7 +636,7 @@ dashboard:view
 | 55 | `POST /api/alerts/{id}/handle` | `{ handleRemark:String(必填) }` | `null`；`status 0→1`，写处理人与时间；重复处理返回 `409` | `alert:handle` |
 | 56 | `POST /api/alerts/scan` | 无 | `{ scanned:Int, added:Int }` 扫描结果；手动触发一次 §6.4 的定时任务逻辑（**答辩现场用它立刻造出预警数据**） | `alert:scan` |
 
-### 5.14 报表 `/api/reports`（4 个）
+### 5.14 报表 `/api/reports`（5 个，含 D64 新增 #70）
 
 | # | 方法 + 路径 | 请求参数 | 响应 `data` | 权限 |
 |---|---|---|---|---|
@@ -644,6 +644,7 @@ dashboard:view
 | 58 | `GET /api/reports/sales/trend` | `q: startDate, endDate, type:'AMOUNT'\|'QUANTITY'` | `[{ date, value }]`（按天，缺失日期补 0） | `report:sales` |
 | 59 | `GET /api/reports/profit/summary` | `q: startDate, endDate` | `{ totalSalesAmount, totalCostAmount, grossProfit, grossProfitRate:Number(0-1), orderCount, productCount }` | `report:profit`（仅 ADMIN） |
 | 60 | `GET /api/reports/profit/list` | `q: pageNum,pageSize,startDate,endDate,groupBy:'PRODUCT'\|'MONTH'`, **`trendGroupBy:'DAY'\|'MONTH'(可选, D20 新增)** | `PageResult<ProfitVO>`：`{ records:[{ rank, groupKey, quantity, salesAmount, costAmount, grossProfit, grossProfitRate }], total, pageNum, pageSize, pages }`<br>**＋ D20 扩展字段 `trend`**（**仅当传入 `trendGroupBy` 时返回**）：`[{ date, grossProfit, grossProfitRate }]`，按天/按月聚合，**缺失日期补 0，`grossProfitRate` 除零返回 0** | `report:profit`（仅 ADMIN，**非 ADMIN 返回 `403`**） |
+| 70 | `POST /api/reports/export`（D64 / FR-66） | `body: { reportType:'SALES'|'PROFIT'(必填), startDate(必填), endDate(必填), groupBy }` | `.xlsx` 二进制流（Content-Type `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`），文件名 `销量报表_{startDate}_{endDate}.xlsx` / `利润报表_{startDate}_{endDate}.xlsx`（BR-66-1）；列与页面可见列一致（含角色隔离列，WAREHOUSE 金额列不写出）；超 100000 行按 **D46** 返 HTTP 200 + `body.code=409`「导出数据量过大，请缩小查询区间」（BR-66-2） | `report:sales` / `report:profit`（PROFIT 仅 ADMIN） |
 
 > **D20 说明（主理人拍定：不新增接口，走参数扩展，接口总数仍为 69，D44 后）**
 >
@@ -688,6 +689,12 @@ dashboard:view
 | 67 | `GET /api/permissions/tree` | 无 | `[{ id, parentId, permName, permCode, permType, path, icon, sort, children:[] }]` | `role:edit` |
 | 68 | `GET /api/roles/{id}/permissions` | path: id | `{ permissionIds:[Long] }` | `role:edit` |
 | 69 | `PUT /api/roles/{id}/permissions` | `{ permissionIds:[Long] }` | `null`；全量覆盖（先删旧关系再插）；不允许清空 ADMIN 的基础权限 | `role:edit` |
+
+### 5.16 操作日志 `/api/logs`（1 个，D64 恢复原 #70 位置）
+
+| # | 方法 + 路径 | 请求参数 | 响应 `data` | 权限 |
+|---|---|---|---|---|
+| 71 | `GET /api/logs` | `q: pageNum,pageSize,username,module,success(0/1),startDate,endDate` | `PageResult<LogVO>`：`{ records:[{ id, username, realName, module, operation, requestMethod, requestUrl, ip, costMs, success, errorMsg, createTime }], total, pageNum, pageSize, pages }`；读 `sys_operation_log`，按 `create_time DESC`，保留 180 天（BR-67-1/2/3）；页面只读无处置类操作 | `log:view`（仅 ADMIN，非 ADMIN 403） |
 
 ---
 
@@ -919,10 +926,12 @@ easy-stock-server/
 | 层级 | 内容 | 说明 |
 |---|---|---|
 | **层 1 · 首发必做（P0）** | 登录 + JWT RBAC、工作台、商品/分类/供应商/客户四个档案 CRUD、采购入库单（四态流转 + 库存↑）、销售出库单（四态流转 + 库存↓ + 防超卖）、实时库存、库存预警（含定时任务 + 手动扫描）、库存盘点、库存流水、销量报表、用户管理 | **缺任何一项，核心闭环跑不通，不可上线** |
-| **层 2 · 首发可做（P1）** | 利润报表、角色权限 Tab（勾选配置）、Excel 导出、Knife4j 接口文档（**操作日志已由 D41 / D44 彻底删除，不再列入**） | 有余力就做；砍掉仍可上线，但评分上的「技术深度 / 文档规范」会掉分 |
+| **层 2 · 首发可做（P1）** | 利润报表、角色权限 Tab（勾选配置）、Excel 导出、Knife4j 接口文档、操作日志（P18，D64 已补实现，纳入本期范围） | 有余力就做；砍掉仍可上线，但评分上的「技术深度 / 文档规范」会掉分 |
 | **层 3 · 上线后迭代（P2）** | 登录验证码、对象导入、暗色模式、数据字典本地缓存、多商品图上传 | 明确不做，答辩 PPT 上写成「后续规划」即可（反而是加分项） |
 
 > **D63 变更（2026-12-09）**：「单据打印」原列本层「明确不做」，经负责人裁定改为**本期补实现**（采购入库单 / 销售出库单详情抽屉各加「打印单据」按钮，走浏览器 `window.print()` + 打印样式），已从本层移出。理由是 SRS §1.2 范围外表与 §8.13 反向验收均未禁止打印，`content-plan.md` / `design-spec.md` 反而把「打印单据」写成了标准按钮文案，本句属分层表述误归。完整裁定与实现边界见 `docs/decisions-g1.md` **D63**。**Excel 导出仍按 SRS FR-66 / R-8 不做**，不随之放开。
+>
+> **D64 变更注记（2026-12-23）**：上一段「不再列入 / 不做」的历史口径由 `docs/decisions-g1.md` **D64** 覆盖——FR-66 报表导出 Excel（#70）与 FR-67 操作日志查询页面（P18 / #71）已补实现并纳入本期范围；页面 15→16、接口 69→71、路径 47→49。原 D63 注记作为历史保留，不倒推改写。
 
 ---
 

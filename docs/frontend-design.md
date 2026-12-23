@@ -364,12 +364,13 @@ easy-stock-web/
 | 13 | P15 销量报表 | `/report/sales` | ReportSales | `views/report/sales/index.vue` | ADMIN / SALES / WAREHOUSE(R) | 销量报表 | `Histogram` | `report:sales` | ✘ |
 | 14 | P16 利润报表 | `/report/profit` | ReportProfit | `views/report/profit/index.vue` | **仅 ADMIN**（D10） | 利润报表 | `TrendCharts` | `report:profit` | ✘ |
 | 15 | P17 用户管理 | `/system/user` | SystemUser | `views/system/user/index.vue` | 仅 ADMIN | 用户管理 | `UserFilled` | `user:list` | ✔ |
+| 16 | P18 操作日志 | `/system/log` | SystemLog | `views/system/log/index.vue` | 仅 ADMIN | 操作日志 | `Tickets` | `log:view` | ✔（D64） |
 | — | 无权限 | `/403` | Forbidden | `views/error/403.vue` | 已登录 | 无权限 | — | — | ✘ |
 | — | 未找到 | `/:pathMatch(.*)*` | NotFound | `views/error/404.vue` | 全部 | 页面不存在 | — | — | ✘ |
 
 `/` → `redirect: '/dashboard'`。
 
-> ⛔ **本表 15 行 = P01 登录 + 14 个业务页**。**没有 `/system/log`**：操作日志本期不做页面（D5），见 §8.15 的占位说明。
+> **本表 16 行 = P01 登录 + 15 个业务页（D64 后）**：新增 P18 `/system/log`（仅 ADMIN，只读）。原「15 行 / 没有 `/system/log`」为 D5 / D41 历史口径，已由 D64 覆盖；P08 / P10 仍为 Tab 保留号不启用，见 §8.15 的后续裁定说明。
 > ✅ **反验收 R-9（升级版，D41）**：三条同时成立才叫通过——① 侧边导航与顶栏下拉**都不出现「操作日志」**；② 全站**不存在** `/system/log` 路由与 `views/system/log/` 目录（`ls src/views/system/` 只有 `user/`）；③ 后端 `menus` **不下发** `log:view`，前端 `constants/menu-fallback.ts` 兜底菜单也不含它。**演示第 13 步的可追溯证明改用库存流水**（§8.11），不是操作日志页。
 
 ### 3.2 一级菜单分组（按 `menus.parentId` 渲染）
@@ -921,7 +922,7 @@ export interface SearchField {
 
 ---
 
-## 8. 页面级设计（15 页逐个：P01 登录 + 14 个业务页；§8.15 是「不做页」的占位说明）
+## 8. 页面级设计（D64 后 16 页：P01 登录 + 15 个业务页；§8.15 保留历史占位说明并附 D64 后续裁定）
 
 ### 8.0 通用约定（后面每页只写差异，重复内容一律引本节）
 
@@ -1737,10 +1738,11 @@ views/system/user/index.vue
 
 > **结论先行**：本页**不实现、不建路由、不建文件**。以下是它为什么不在 15 页里，以及验收时怎么替代（决策 D5 / D41）。
 
-- **范围**：FR-67 只做「接口 + 数据层」——AOP 切面写 `sys_operation_log`、`#70 GET /api/logs` 可查。**页面与导航入口都不做**，所以 15 页清单里没有它，`router` 里也没有 `/system/log`。
-- **为什么不做**：小微企业内部 3 人 5 角色，审计留痕靠「库存流水 + 单据详情里的制单人 / 审核人 / 时间」已经够用（见 §8.11 第 13 步的演示话术）；再造一个日志查询页只是多一个「能看但不能处置」的表。
-- **验收怎么替代（R-9，升级版）**：三条同时成立才算通过——① 侧边导航与顶栏下拉**都不出现「操作日志」**；② 全站**不存在** `/system/log` 路由与 `views/system/log/` 目录；③ 想证明有留痕，用 **Knife4j 调 `#70`** 或直接 `SELECT * FROM sys_operation_log ORDER BY create_time DESC LIMIT 10`（附录 A 给了 SQL）。**演示第 13 步的可追溯证明走库存流水（§8.11），不是本页。**
-- **易错点**：① 别"顺手"建一个空壳页占位——它就是「照它写完即违反 D5」的诱因，也是 17 页口径的源头（D39 只认 P01–P17）；② 后端 `menus` 接口**绝不能**下发 `log:view` 这一条（`data.sql` 里它被建为按钮型 `perm_type=3`，天生不进菜单，末尾附了反向验收 SQL）。
+> **D64 后续裁定（2026-12-23，覆盖本节历史口径）**：决策卡 `docs/decisions-g1.md` **D64** 已授权补实现 FR-67 页面，当前态如下（下方原有「不做页」文字作为历史归档保留，不倒推改写）。
+
+- **当前范围**：新增 **P18 操作日志 `/system/log`**（仅 ADMIN，只读，无处置/删除/重放/导出类操作），对应 **#71 `GET /api/logs`**；`data.sql` 恢复菜单型权限 `(72, 6, '操作日志', 'log:view', 2, '/system/log', 'Tickets', 62)`，ADMIN 自动持有，侧边导航出现该入口。页面数由 15 改为 16（D5 口径由 D64 覆盖）。
+- **当前验收（正向）**：① 侧边导航出现「操作日志」入口且仅 ADMIN 可见；② `/system/log` 路由与 `views/system/log/index.vue` 存在；③ 非 ADMIN 调 #71 返回 403，列表按 `create_time` 倒序，字段照 `LogVO`；④ AOP 落库 `LogAspect` / FR-68 继续有效。演示第 13 步用库存流水（§8.11）证明可追溯仍可保留。
+- **历史口径（D64 之前）**：本节原写「FR-67 只做接口 + 数据层、页面与导航入口都不做、R-9 反向检查点」；对应 `#70 GET /api/logs` 的旧编号在 D64 中顺延为 `#71`（原 #70 位置留给 `POST /reports/export`）。
 
 
 ---
@@ -2274,7 +2276,7 @@ echarts.registerTheme('es', ES_THEME);   // 主题色来自 theme/palette.ts
 | # | 问题 | 现状与兜底 |
 |:--:|---|---|
 | B1 | Windows 上 `tabular-nums` 的实际效果依赖本机字体（Segoe UI / Arial 对 `tnum` 特性支持不一致），不引 webfont 时可能达不到 design-spec 期待的「完全不抖」 | 兜底：金额/数量列**固定列宽 + 右对齐**，即便数字不等宽也不会推动布局；M8 阶段必须在 Windows 答辩机实测一次 |
-| B2 | ~~16 页 vs 17 页未最终裁决（C4）~~ | **已裁决（D39 + D41）：15 页 = P01 登录 + 14 个业务页**，操作日志不做页面、P08/P10 为 Tab 保留号；已按 15 路由实现，两个 Tab 抽成独立组件。原 C4 条目作废 |动量接近零 |
+| B2 | ~~16 页 vs 17 页未最终裁决（C4）~~ | **已裁决（D39 + D41，D64 覆盖）：D64 后 16 页 = P01 登录 + 15 个业务页**，P18 `/system/log` 已补实现、P08/P10 为 Tab 保留号；已按 16 路由实现，两个 Tab 抽成独立组件。原 C4 条目作废 |动量接近零 |
 | B3 | 「待入库 / 待出库」Tab 是否包含草稿态没有定义 | 现实现：Tab1 取 `status=1`；**建议**后端把 `status` 支持多值（A6） |
 | B4 | 成功 Toast 需要「库存增加/减少 N 箱」，但 `#34/#35/#43` 响应是 `null`，前端只能用列表行的 `totalQuantity` 拼 | 数字来自同一份数据，一般对得上；但严格讲还是有偏差风险（A17） |
 | B5 | 无 refresh token：8 小时后必须重登 | 已知并接受（本地部署、单次答辩 12 分钟内） |

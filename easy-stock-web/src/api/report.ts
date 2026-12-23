@@ -14,7 +14,7 @@
  * 【D20】`groupBy`（排名维度）与 `trendGroupBy`（趋势时间粒度）是两个独立参数，不混用。
  * ---------------------------------------------------------------------------
  */
-import { get } from './request'
+import service, { get } from './request'
 import type {
   ProfitPageResult,
   ProfitSummaryVO,
@@ -73,4 +73,16 @@ export function fetchProfitSummary(params: ReportDateQuery): Promise<ProfitSumma
 /** #60 利润排名 + 可选趋势 */
 export function fetchProfitList(params: ProfitListQuery): Promise<ProfitPageResult> {
   return get<ProfitPageResult>('/reports/profit/list', params)
+}
+
+/** #70 报表导出 Excel（D64 / FR-66）：成功返回 .xlsx Blob；失败由拦截器按 D46 弹窗并抛 BizError */
+export interface ExportReportBody {
+  reportType: 'SALES' | 'PROFIT'
+  startDate: string
+  endDate: string
+  groupBy?: string
+}
+
+export function exportReport(body: ExportReportBody): Promise<Blob> {
+  return service.post('/reports/export', body, { responseType: 'blob' }) as unknown as Promise<Blob>
 }

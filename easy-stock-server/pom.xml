@@ -87,7 +87,12 @@
         </dependency>
 
         <!-- ========== 工具 ========== -->
-        <!-- P1 Excel 导出（site-spec §层2）落地时再加：com.alibaba:easyexcel:4.0.3；当前 69 个接口无导出端点 -->
+        <!-- D64 / FR-66 报表导出 Excel：EasyExcel 4.0.3（由 site-spec §5.14 #70 与 FR-66 正文授权） -->
+        <dependency>
+            <groupId>com.alibaba</groupId>
+            <artifactId>easyexcel</artifactId>
+            <version>4.0.3</version>
+        </dependency>
         <!-- Hutool：BCrypt（AdminBootstrap 口令加密）、字符串/日期/集合工具 -->
         <dependency>
             <groupId>cn.hutool</groupId>

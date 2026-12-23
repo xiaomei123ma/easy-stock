@@ -22,10 +22,10 @@ import java.lang.annotation.Target;
  * 前端 {@code v-permission} 只做按钮显隐（体验优化层），可以被绕过；
  * 真正拦住越权请求的是 {@code PermissionAspect} 读本注解做的服务端比对。
  *
- * <p><b>决策 D44 / D49</b>：{@code /api/logs} 接口已删除，
- * {@code log:view} 权限码也已从 {@code sys_permission} 引导数据中移除（D49）；
- * 因此本注解<b>不会</b>出现 {@code @RequirePermission("log:view")}。
- * 联调时若发现 {@code permissions[]} 里仍有它，是 {@code data.sql} 没重跑，
+ * <p><b>决策 D44 / D49 → D64 覆盖</b>：D44 / D49 曾删除 {@code /api/logs} 接口与
+ * {@code log:view} 权限码；**D64 已授权恢复**（见 {@code docs/decisions-g1.md} 第四节），
+ * 因此 {@code @RequirePermission("log:view")} 现用于 {@code LogQueryServiceImpl#queryLogs}。
+ * 联调时若发现 {@code permissions[]} 里没有它，是 {@code data.sql} 没重跑，
  * 重跑引导数据即可，<b>不要在代码里写排除逻辑把它掩掉</b>。
  */
 @Documented
