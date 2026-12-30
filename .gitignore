@@ -63,5 +63,5 @@ docs/.obsidian/
 # Python 缓存
 __pycache__/
 *.pyc
-# slidep 逐页源文件（成品是 存易通课程答辩.pptx；以后要改页内容再取消本行）
+# slidep 逐页源文件（成品是 存易通课程答辩（5分钟展示版）.pptx；以后要改页内容再取消本行）
 存易通课程答辩/slides/

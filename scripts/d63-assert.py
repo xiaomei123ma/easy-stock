@@ -167,7 +167,7 @@ check('D12 d63-assert.py 自身存在', (ROOT / 'scripts' / 'd63-assert.py').is_
 
 # 索引行数：所有「单文件」行按磁盘实际行数；聚合统计与 PPT 行为白名单例外
 SKIP = {'easy-stock-web/mock/', 'easy-stock-server/', 'easy-stock-web/',
-        '存易通课程答辩/存易通课程答辩.pptx'}
+        '存易通课程答辩/存易通课程答辩（5分钟展示版）.pptx'}
 path_re = re.compile(r'^\|\s*\x60([^\x60]+)\x60')
 bad = []
 for ln in read('README.md').splitlines():
